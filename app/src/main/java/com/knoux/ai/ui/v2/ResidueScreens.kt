@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,6 +98,8 @@ import com.knoux.ai.ui.theme.ProTextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.roundToInt
 
@@ -104,16 +107,37 @@ import kotlin.math.roundToInt
 // M03 App Residue Cleanup - Functional Screens (using corrected ResidueSharedViewModel)
 // ============================================================================
 
-/** Provides or retrieves the shared ResidueSharedViewModel for the navigation graph scope. */
+/**
+ * The `ViewModelStoreOwner` all residue screens share.
+ *
+ * Residue is reached from several cards that each push a *different* destination, so
+ * every screen would otherwise get its own `NavBackStackEntry` as
+ * `LocalViewModelStoreOwner`. A `viewModel(key = …)` lookup is scoped to that owner and
+ * the key alone does not share across siblings - each screen silently built its own
+ * ViewModel, losing the scan, the selection and the prepared consent on navigation.
+ *
+ * Composition supplies the owner once, at the host that owns the whole tool graph, and
+ * [rememberResidueSharedViewModel] reads it here. Nothing is a process-wide singleton:
+ * the store dies with the host.
+ */
+internal val LocalResidueSessionOwner = staticCompositionLocalOf<ViewModelStoreOwner?> { null }
+
+/** Provides or retrieves the shared ResidueSharedViewModel for the host's graph scope. */
 @Composable
 internal fun rememberResidueSharedViewModel(): ResidueSharedViewModel {
     val context = LocalContext.current
     val application = context.applicationContext as Application
+    val owner = LocalResidueSessionOwner.current
+        ?: (
+            LocalViewModelStoreOwner.current
+                ?: error("لا يوجد ViewModelStoreOwner لشاشات البقايا")
+            )
     val database = remember(application) { AppDatabase.getDatabase(application) }
     val repository = remember(database) { KnouxRepository(database) }
     return viewModel(
+        viewModelStoreOwner = owner,
         key = "residue-shared-vm",
-        initializer = { ResidueSharedViewModel(application, repository) }
+        initializer = { ResidueSharedViewModel(application, repository) },
     )
 }
 
@@ -413,7 +437,7 @@ fun V2ResidueCandidatesScreen(onBack: () -> Unit, onPro: () -> Unit) {
                             itemId = "knoux_own_cache",
                             isSelected = state.selectedItems.contains("knoux_own_cache"),
                             isProtected = state.protectedItems.contains("knoux_own_cache"),
-                            onToggle = { sharedVm.toggleCandidateSelection("knoux_own_cache", facts.ownCacheBytes) },
+                            onToggle = { sharedVm.toggleCandidateSelection("knoux_own_cache") },
                             onProtect = { sharedVm.addProtectedItem("knoux_own_cache") },
                             onUnprotect = { sharedVm.removeProtectedItem("knoux_own_cache") },
                         )
@@ -429,14 +453,14 @@ fun V2ResidueCandidatesScreen(onBack: () -> Unit, onPro: () -> Unit) {
                                             bytes = group.sizeBytes,
                                             accent = V2Violet,
                                             icon = Icons.Rounded.ContentCopy,
-                                            detail = "مجموعة مكررة ${groupIndex + 1} - ${group.count} نسخ",
+                                            detail = ResidueTargetKind.MEDIA_STORE.limitation ?: "",
                                             itemId = uri,
-                                            isSelected = state.selectedItems.contains(uri),
-                                            isProtected = state.protectedItems.contains(uri),
-                                            onToggle = { sharedVm.toggleCandidateSelection(uri, group.sizeBytes) },
-                                            onProtect = { sharedVm.addProtectedItem(uri) },
-                                            onUnprotect = { sharedVm.removeProtectedItem(uri) },
-                                            isKeeper = isKeeper,
+                                            isSelected = false,
+                                            isProtected = false,
+                                            onToggle = {},
+                                            onProtect = {},
+                                            onUnprotect = {},
+                                            isInformational = true,
                                         )
                                     }
                                 }
@@ -453,11 +477,12 @@ fun V2ResidueCandidatesScreen(onBack: () -> Unit, onPro: () -> Unit) {
                                     icon = if (file.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Image,
                                     detail = "ملف وسائط كبير · ${file.bucket}",
                                     itemId = file.uriString,
-                                    isSelected = state.selectedItems.contains(file.uriString),
+                                    isSelected = false,
                                     isProtected = state.protectedItems.contains(file.uriString),
-                                    onToggle = { sharedVm.toggleCandidateSelection(file.uriString, file.sizeBytes) },
+                                    onToggle = {},
                                     onProtect = { sharedVm.addProtectedItem(file.uriString) },
                                     onUnprotect = { sharedVm.removeProtectedItem(file.uriString) },
+                                    isInformational = true,
                                 )
                             }
                         }
@@ -491,6 +516,14 @@ internal fun ResidueCandidateSection(
     onProtect: () -> Unit,
     onUnprotect: () -> Unit,
     isKeeper: Boolean = false,
+    /**
+     * True when this surface has no execution adapter for the candidate's kind.
+     *
+     * Such a row is observation only and must not render a selection control: a
+     * checkbox that refuses every tap reads as a broken app, and one that "works"
+     * but deletes nothing reads as a false promise. The limitation is stated instead.
+     */
+    isInformational: Boolean = false,
 ) {
     V2GlassCard(Modifier.fillMaxWidth(), padding = 14.dp, radius = 16.dp, glow = accent, borderAlpha = .25f) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -511,9 +544,18 @@ internal fun ResidueCandidateSection(
                     }
                 }
                 KText(detail, size = 11.sp, color = ProTextSecondary)
+                if (isInformational) {
+                    KText(
+                        "معلوماتي فقط - لا يُحذف من هنا",
+                        size = 10.sp,
+                        color = V2Amber,
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
-                if (isProtected) {
+                if (isInformational) {
+                    KText(formatBytes(bytes), size = 13.sp, weight = FontWeight.Bold, color = accent)
+                } else if (isProtected) {
                     Icon(Icons.Rounded.Lock, null, tint = V2Amber, modifier = Modifier.size(20.dp))
                 } else if (isSelected) {
                     Icon(Icons.Rounded.CheckCircle, null, tint = accent, modifier = Modifier.size(20.dp))
@@ -521,18 +563,21 @@ internal fun ResidueCandidateSection(
                 } else {
                     KText(formatBytes(bytes), size = 13.sp, weight = FontWeight.Bold, color = accent)
                 }
-                // Selection/protection actions
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (isProtected) {
-                        androidx.compose.material3.IconButton(onClick = onUnprotect) {
-                            Icon(Icons.Rounded.LockOpen, contentDescription = "إزالة الحماية", tint = V2Amber, modifier = Modifier.size(20.dp))
-                        }
-                    } else {
-                        androidx.compose.material3.IconButton(onClick = onToggle) {
-                            Icon(if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, contentDescription = if (isSelected) "إلغاء التحديد" else "تحديد", tint = accent, modifier = Modifier.size(20.dp))
-                        }
-                        androidx.compose.material3.IconButton(onClick = onProtect) {
-                            Icon(Icons.Rounded.Shield, contentDescription = "حماية", tint = V2Amber, modifier = Modifier.size(20.dp))
+                // Selection/protection actions. Informational rows expose none: their
+                // observation is real, but no tap here can ever execute a deletion.
+                if (!isInformational) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (isProtected) {
+                            androidx.compose.material3.IconButton(onClick = onUnprotect) {
+                                Icon(Icons.Rounded.LockOpen, contentDescription = "إزالة الحماية", tint = V2Amber, modifier = Modifier.size(20.dp))
+                            }
+                        } else {
+                            androidx.compose.material3.IconButton(onClick = onToggle) {
+                                Icon(if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, contentDescription = if (isSelected) "إلغاء التحديد" else "تحديد", tint = accent, modifier = Modifier.size(20.dp))
+                            }
+                            androidx.compose.material3.IconButton(onClick = onProtect) {
+                                Icon(Icons.Rounded.Shield, contentDescription = "حماية", tint = V2Amber, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -827,7 +872,8 @@ fun V2ResidueConfirmScreen(onBack: () -> Unit, onPro: () -> Unit) {
         when (state.operationStatus) {
             OperationStatus.AWAITING_CONSENT -> confirmDialog = true
             OperationStatus.EXECUTING, OperationStatus.VERIFIED, OperationStatus.PARTIAL,
-            OperationStatus.NO_CHANGE, OperationStatus.FAILED, OperationStatus.CANCELLED -> {
+            OperationStatus.NO_CHANGE, OperationStatus.FAILED, OperationStatus.CANCELLED,
+            OperationStatus.UNKNOWN -> {
                 confirmDialog = false
             }
             else -> { /* IDLE, PREPARING - no dialog */ }
@@ -907,6 +953,15 @@ fun V2ResidueConfirmScreen(onBack: () -> Unit, onPro: () -> Unit) {
                             icon = Icons.Rounded.Close,
                         )
                     }
+                    OperationStatus.UNKNOWN -> {
+                        OperationResultCard(
+                            title = "اكتمل التنفيذ دون تحقق",
+                            message = "تعذّر قياس الكاش بعد الحذف، لذلك لا نؤكد نجاح العملية.",
+                            result = state.lastOperationResult ?: "UNKNOWN",
+                            color = V2Amber,
+                            icon = Icons.Rounded.WarningAmber,
+                        )
+                    }
                     OperationStatus.EXECUTING -> {
                         ExecutingCard()
                     }
@@ -923,11 +978,45 @@ fun V2ResidueConfirmScreen(onBack: () -> Unit, onPro: () -> Unit) {
                     }
                 }
 
-                // Prepare button - only enabled in IDLE or final states
-                V2GradientButton("تنظيف كاش KNOUX الآن", {
-                    if (!state.canPrepareCleanup) return@V2GradientButton
+                // Shows the exact reason a preparation was refused - including the
+                // "scope changed after preparation, re-prepare" case. This is never
+                // cleared by the toast effect below, only by the next attempt.
+                state.prepareError?.let { message ->
+                    V2GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, radius = 14.dp, glow = V2Red, borderAlpha = .25f) {
+                        KText(message, size = 10.sp, color = V2Red)
+                    }
+                }
+
+                // Shows the exact measured limitation when nothing executable is reviewed.
+                if (!state.hasExecutableSelection) {
+                    V2GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, radius = 14.dp, glow = V2Amber, borderAlpha = .25f) {
+                        KText(
+                            "لا يوجد هدف تنفيذ مدعوم. وسائط MediaStore معلوماتية فقط هنا " +
+                                "وتُحذف من مسار مساحة التكرارات بحوار أندرويد الرسمي.",
+                            size = 10.sp,
+                            color = V2Amber,
+                        )
+                    }
+                }
+
+                // Selective cleanup - explicit action, never a silent whole-cache fallback.
+                V2GradientButton("تنظيف العناصر المحددة", {
+                    if (!state.canPrepareCleanup || !state.hasExecutableSelection) return@V2GradientButton
                     scope.launch {
-                        val prep = sharedVm.prepareCleanup()
+                        val prep = sharedVm.prepareCleanup(ResidueAction.CLEANUP_SELECTED)
+                        if (prep.success) {
+                            confirmDialog = true
+                        } else {
+                            lastError = prep.errorMessage
+                        }
+                    }
+                }, icon = Icons.Rounded.CheckCircle, modifier = Modifier.fillMaxWidth())
+
+                // Whole-cache cleanup gets its own explicitly labelled control.
+                V2GradientButton("مسح كاش KNOUX بالكامل", {
+                    if (!state.canPrepareCleanup || state.ownCacheBytes <= 0L) return@V2GradientButton
+                    scope.launch {
+                        val prep = sharedVm.prepareCleanup(ResidueAction.CLEAR_OWN_CACHE)
                         if (prep.success) {
                             confirmDialog = true
                         } else {
@@ -945,36 +1034,64 @@ fun V2ResidueConfirmScreen(onBack: () -> Unit, onPro: () -> Unit) {
             }
         }
         item { PreviewNote("مسح الكاش لا يمس صورك أو فيديوهاتك. حذف الوسائط له مسار منفصل وحوار MediaStore رسمي.") }
-    }
 
-    // Error toast
-    lastError?.let { error ->
-        LaunchedEffect(error) {
-            // In a real app, show a snackbar/toast
-            lastError = null
+        // Error card - rendered visibly, never silently swallowed. Cleared only by an
+        // explicit dismissal or by a successful follow-up action.
+        lastError?.let { error ->
+            item {
+                V2GlassCard(Modifier.fillMaxWidth(), padding = 14.dp, radius = 16.dp, glow = V2Amber, borderAlpha = .35f) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        V2IconTile(icon = Icons.Rounded.WarningAmber, accent = V2Amber, size = 38.dp, iconSize = 20.dp)
+                        Spacer(Modifier.width(12.dp))
+                        KText(error, size = 12.sp, color = ProTextSecondary, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(8.dp))
+                        androidx.compose.material3.TextButton(onClick = { lastError = null }) {
+                            KText("حسناً", size = 11.sp, color = V2Amber)
+                        }
+                    }
+                }
+            }
         }
     }
 
     // Confirmation dialog - lifecycle bound to AWAITING_CONSENT state
     if (confirmDialog) {
+        val pendingId = state.pendingOperationId
+        val isWholeCache = state.pendingOperationAction == ResidueAction.CLEAR_OWN_CACHE.wire
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDialogDismiss,
             title = { KText("تنظيف بقايا KNOUX", size = 16.sp, weight = FontWeight.Bold) },
             text = {
-                KText(
-                    "سيُحذف ${formatBytes(facts.ownCacheBytes)} من الكاش والملفات المؤقتة الخاصة بـ KNOUX فقط " +
-                        "(${formatCount(facts.ownCacheFiles)} ملف). ملفاتك الدائمة لن تُمس.",
-                    size = 12.sp,
-                    color = V2Soft,
-                )
+                // The dialog must state the action actually prepared, not always the
+                // widest one: a selective run that is described as a full wipe would be
+                // a consent the user never gave.
+                if (isWholeCache) {
+                    KText(
+                        "سيُحذف ${formatBytes(facts.ownCacheBytes)} من الكاش والملفات المؤقتة الخاصة بـ KNOUX فقط " +
+                            "(${formatCount(facts.ownCacheFiles)} ملف). ملفاتك الدائمة لن تُمس.",
+                        size = 12.sp,
+                        color = V2Soft,
+                    )
+                } else {
+                    KText(
+                        "سيُحذف ما حددته فقط: ${formatCount(state.selectedItems.size)} عنصر " +
+                            "(${formatBytes(state.selectedBytes)}) من كاش KNOUX. " +
+                            "لن يُمس أي ملف آخر في التطبيق.",
+                        size = 12.sp,
+                        color = V2Soft,
+                    )
+                }
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     confirmDialog = false
+                    // An operation id that vanished mid-dialog must not be resurrected as a
+                    // fresh consent: executeCleanup rejects the mismatch and we do nothing.
+                    if (pendingId == null) return@TextButton
                     scope.launch {
                         val result = sharedVm.executeCleanup(
-                            operationId = state.pendingOperationId!!,
-                            consentGranted = true
+                            operationId = pendingId,
+                            consentGranted = true,
                         )
                         if (!result.success) {
                             lastError = result.errorMessage

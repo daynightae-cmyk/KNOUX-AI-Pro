@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.knoux.ai.auth.KnouxAuthConfig
 import com.knoux.ai.auth.KnouxAuthController
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,7 @@ import com.knoux.ai.ui.v2.LocalDayMode
 import com.knoux.ai.ui.v2.LocalKnouxOnDark
 import com.knoux.ai.ui.v2.LocalProActive
 import com.knoux.ai.ui.v2.LocalProTheme
+import com.knoux.ai.ui.v2.LocalResidueSessionOwner
 import com.knoux.ai.ui.v2.LocalServiceNavigate
 import com.knoux.ai.ui.v2.ProTheme
 import com.knoux.ai.ui.v2.markKnouxOnboardingSeen
@@ -381,6 +383,13 @@ fun KnouxApp(startRoute: String? = null, startDayMode: Boolean? = null) {
                         }
                     },
                 ) { inner ->
+                    // Residue screens are separate destinations, so each would get its own
+                    // NavBackStackEntry as the view-model owner rev and lose the shared scan,
+                    // selection and consented-but-unexecuted operation on navigation. Bind them
+                    // all to this host's Activity store instead - no global singleton involved.
+                    CompositionLocalProvider(
+                        LocalResidueSessionOwner provides LocalViewModelStoreOwner.current,
+                    ) {
                     AppNavHost(
                         nav = nav,
                         startRoute = shellStartRoute,
@@ -395,6 +404,7 @@ fun KnouxApp(startRoute: String? = null, startDayMode: Boolean? = null) {
                             signedIn = false
                         },
                     )
+                    }
                 }
                 }
                 }

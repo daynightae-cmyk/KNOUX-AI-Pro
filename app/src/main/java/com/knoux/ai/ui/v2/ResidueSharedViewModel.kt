@@ -7,37 +7,51 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.knoux.ai.database.KnouxRepository
+import com.knoux.ai.database.OperationItemOutcomeEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Journal item id for a run that was interrupted before it could settle normally. */
+private const val INTERRUPTED_ITEM_ID = "operation_interrupted"
+
 /**
- * Shared ViewModel for all residue screens to maintain session continuity.
- * Provides a single source of truth for residue scan state, selections, and operations.
- * Uses separate jobs for read-only scans vs destructive cleanup operations to prevent
- * interference between unrelated user actions.
+ * Shared ViewModel for the M03 residue screens.
+ *
+ * Read-only scanning and destructive cleanup run on separate jobs so a rescan can
+ * never cancel a cleanup. The decisions that matter for safety live in
+ * [ResidueSafety.kt] as pure functions; this class only supplies live state, the
+ * DeviceReality seams and the Room journal.
  */
 class ResidueSharedViewModel(
     application: Application,
-    repository: KnouxRepository
+    repository: KnouxRepository,
 ) : BaseServiceViewModel(application, repository) {
 
     private var _state by mutableStateOf(ResidueSharedState())
     val state: ResidueSharedState get() = _state
 
-    /** Separate job for read-only scans - can be cancelled by new scans. */
+    /** Separate job for read-only scans - replaced by a newer scan request. */
     private var scanJob: Job? = null
 
-    /** Separate job for destructive cleanup - must NOT be cancelled by scan requests. */
+    /** Separate job for destructive cleanup - never cancelled by a scan request. */
     private var cleanupJob: Job? = null
+
+    /** Generation ownership of the scan slot: stale jobs cannot publish. */
+    private var scanOwnership = ResidueScanOwnership()
+
+    // ---------------------------------------------------------------- scan
 
     /** Triggers a fresh device scan for residue. */
     fun scanResidue() {
-        // Cancel any existing scan job, but preserve cleanup job
+        // A newer request always takes the slot, so the previous job's result can no
+        // longer publish and its cancellation can no longer leave us "scanning".
+        val ownership = scanOwnership.begin()
+        scanOwnership = ownership
         scanJob?.cancel()
-        if (_state.isScanning) return
 
         _state = _state.copy(
             isScanning = true,
@@ -46,23 +60,35 @@ class ResidueSharedViewModel(
             stageLabel = "بدء فحص البقايا",
         )
 
+        val includeMedia = _state.includeMediaStore
+
         scanJob = scope.launch {
             try {
                 val ctx = appContext
+                val generation = ownership.generation
+
                 _state = _state.copy(progress = 0.14f, stageLabel = "قراءة التخزين والوسائط")
-                val facts = withContext(Dispatchers.IO) { readDeviceFactsFiltered(ctx, _state.includeMediaStore) }
-                DeviceFactsCache.publish(facts)
+                val facts = withContext(Dispatchers.IO) {
+                    readDeviceFacts(ctx, includeMedia = includeMedia)
+                }
+
+                // Only an unfiltered snapshot may feed the shared cache. When media was
+                // excluded the media fields are genuinely absent, so publishing that
+                // object would make every other service believe the phone has no media.
+                if (includeMedia) {
+                    DeviceFactsCache.publish(facts)
+                }
 
                 _state = _state.copy(progress = 0.58f, stageLabel = "تحليل مصادر البقايا")
 
                 val mediaBytes = facts.media.imagesBytes + facts.media.videosBytes
                 val cacheBytes = facts.ownCacheBytes
                 val otherBytes = (facts.storage.usedBytes - mediaBytes - cacheBytes).coerceAtLeast(0L)
-                val permissionGranted = facts.media.permissionGranted
-                val capability = when {
-                    !facts.media.permissionGranted && _state.includeMediaStore -> "PERMISSION_REQUIRED"
-                    else -> "AVAILABLE"
-                }
+                val capability = residueCapabilityStatus(
+                    includeMedia = includeMedia,
+                    permissionGranted = facts.media.permissionGranted,
+                    readSucceeded = facts.media.readSucceeded,
+                )
 
                 val sessionId = withContext(Dispatchers.IO) {
                     _state = _state.copy(progress = 0.66f, stageLabel = "حفظ جلسة الفحص")
@@ -108,21 +134,28 @@ class ResidueSharedViewModel(
 
                     repository.completeScanSession(
                         sessionId = id,
-                        status = if (facts.computedAt > 0L) "COMPLETED" else "PARTIAL",
-                        permissionGranted = permissionGranted,
+                        status = if (facts.isLive) "COMPLETED" else "PARTIAL",
+                        permissionGranted = facts.media.permissionGranted,
                         itemsFound = facts.media.images + facts.media.videos + facts.installedCount,
                         bytesFound = mediaBytes,
                         bytesReclaimable = cacheBytes,
                         items = mediaItems + appItems,
                     )
 
+                    // A denied or failed media read is recorded as exactly that; it is
+                    // never reported as a completed capability.
                     repository.recordFeatureCapability(
                         featureId = "residue",
                         serviceId = "residue",
                         capabilityStatus = capability,
                         apiSource = "MediaStore+PackageManager",
-                        permissionRequired = if (Build.VERSION.SDK_INT >= 33) "READ_MEDIA_IMAGES" else "READ_EXTERNAL_STORAGE",
-                        reason = if (capability == "PERMISSION_REQUIRED") "منح صلاحية الوسائط مطلوب" else null,
+                        permissionRequired =
+                            if (Build.VERSION.SDK_INT >= 33) "READ_MEDIA_IMAGES" else "READ_EXTERNAL_STORAGE",
+                        reason = when (capability) {
+                            "PERMISSION_REQUIRED" -> "صلاحية الوسائط غير ممنوحة"
+                            "FAILED" -> "فشل استعلام MediaStore"
+                            else -> null
+                        },
                     )
 
                     id
@@ -132,31 +165,36 @@ class ResidueSharedViewModel(
                     _state = _state.copy(progress = 0.92f, stageLabel = "تحديث سجل الخدمة")
                     repository.countSessions("residue")
                 }
-                val items = withContext(Dispatchers.IO) {
-                    repository.countItems(sessionId)
-                }
-                val operations = withContext(Dispatchers.IO) {
-                    repository.countOperations("residue")
-                }
+                val items = withContext(Dispatchers.IO) { repository.countItems(sessionId) }
+                val operations = withContext(Dispatchers.IO) { repository.countOperations("residue") }
 
-                _state = _state.copy(
-                    facts = facts,
-                    isScanning = false,
-                    scanError = null,
-                    lastScanId = sessionId,
-                    sessionsLogged = sessions,
-                    itemsLogged = items,
-                    operationsLogged = operations,
-                    capabilityStatus = capability,
-                    progress = 1f,
-                    stageLabel = "اكتملت القراءة",
+                if (!scanOwnership.owns(generation)) return@launch
+
+                _state = reconciled(
+                    _state.copy(
+                        facts = facts,
+                        isScanning = false,
+                        scanError = null,
+                        lastScanId = sessionId,
+                        sessionsLogged = sessions,
+                        itemsLogged = items,
+                        operationsLogged = operations,
+                        capabilityStatus = capability,
+                        progress = 1f,
+                        stageLabel = "اكتملت القراءة",
+                    )
                 )
+                scanOwnership = scanOwnership.complete(generation)
             } catch (e: CancellationException) {
-                // Scan cancelled - do not update state, preserve previous facts
+                // Release the scan slot only if this cancelled job still owns it; a
+                // newer scan must stay "scanning" and clear its own flag.
+                scanOwnership = scanOwnership.fail(ownership.generation)
+                _state = _state.copy(isScanning = scanOwnership.isScanning)
                 throw e
             } catch (e: Exception) {
+                scanOwnership = scanOwnership.complete(ownership.generation)
                 _state = _state.copy(
-                    isScanning = false,
+                    isScanning = scanOwnership.isScanning,
                     scanError = e.message ?: "تعذّر قراءة بيانات الجهاز",
                 )
             }
@@ -167,9 +205,7 @@ class ResidueSharedViewModel(
     fun setIncludeMediaStore(include: Boolean) {
         if (_state.includeMediaStore == include) return
         _state = _state.copy(includeMediaStore = include)
-        if (_state.facts.computedAt > 0L) {
-            scanResidue()
-        }
+        if (_state.facts.computedAt > 0L) scanResidue()
     }
 
     /** Updates the SAF source selection. */
@@ -177,68 +213,78 @@ class ResidueSharedViewModel(
         _state = _state.copy(safSourceUri = uri)
     }
 
-    /** Adds a protected item that should never be deleted. */
+    // ---------------------------------------------------------- selection
+
+    /** Adds a protected item that must never be deleted semantics. */
     fun addProtectedItem(itemId: String) {
-        _state = _state.copy(protectedItems = _state.protectedItems + itemId)
-        // If item was selected, deselect it
-        if (itemId in _state.selectedItems) {
-            toggleCandidateSelection(itemId, 0L)
-        }
+        _state = reconciled(
+            _state.copy(
+                protectedItems = _state.protectedItems + itemId,
+                selectedItems = _state.selectedItems - itemId,
+            )
+        )
     }
 
     /** Removes a protected item. */
     fun removeProtectedItem(itemId: String) {
-        _state = _state.copy(protectedItems = _state.protectedItems - itemId)
+        _state = reconciled(_state.copy(protectedItems = _state.protectedItems - itemId))
     }
 
-    /** Toggles selection of a candidate item. */
-    fun toggleCandidateSelection(itemId: String, sizeBytes: Long) {
-        // Block selection changes while a cleanup operation is pending or executing
-        if (_state.operationStatus == OperationStatus.AWAITING_CONSENT ||
-            _state.operationStatus == OperationStatus.EXECUTING) {
-            return
-        }
+    /**
+     * Toggles selection of an executable candidate.
+     *
+     * Only app-owned cache is selectable here. Media rows have no execution adapter
+     * in this surface, so they are refused instead of being offered and then
+     * silently skipped during execution. [selectedBytes] is always recomputed from
+     * authoritative item metadata - never incremented from a UI counter.
+     */
+    fun toggleCandidateSelection(itemId: String) {
+        val decision = selectionDecision(
+            itemId = itemId,
+            protected = _state.protectedItems,
+            selected = _state.selectedItems,
+            executableBytes = _state.facts.ownCacheBytes,
+            operationStatus = _state.operationStatus,
+        )
+        if (decision !is ResidueSelectionDecision.Allowed) return
 
-        val currentSelection = _state.selectedItems
-        if (itemId in currentSelection) {
-            _state = _state.copy(
-                selectedItems = currentSelection - itemId,
-                selectedBytes = _state.selectedBytes - sizeBytes,
-            )
+        val next = if (decision.wasSelected) {
+            _state.selectedItems - itemId
         } else {
-            if (itemId in _state.protectedItems) return
-            _state = _state.copy(
-                selectedItems = currentSelection + itemId,
-                selectedBytes = _state.selectedBytes + sizeBytes,
-            )
+            _state.selectedItems + itemId
         }
+        _state = reconciled(_state.copy(selectedItems = next))
     }
 
     /** Clears all selections. */
     fun clearSelection() {
         if (_state.operationStatus == OperationStatus.AWAITING_CONSENT ||
-            _state.operationStatus == OperationStatus.EXECUTING) {
+            _state.operationStatus == OperationStatus.EXECUTING
+        ) {
             return
         }
-        _state = _state.copy(
-            selectedItems = emptySet(),
-            selectedBytes = 0L,
-        )
+        _state = reconciled(_state.copy(selectedItems = emptySet()))
     }
+
+    // ---------------------------------------------------------- preparation
 
     /**
      * Prepares a cleanup operation with immutable operation identity.
-     * Returns the operation ID on success, which must be presented to the user for confirmation.
-     * Legal transitions: IDLE -> PREPARING -> AWAITING_CONSENT
-     * Rejects: concurrent preparation, preparation while operation executing, invalid state.
+     *
+     * [action] is required: there is no "if nothing is selected, wipe everything"
+     * default. An empty selection yields a failure, and the whole-cache action is
+     * only reachable when the caller names it from its own explicit control.
+     *
+     * Legal transitions: IDLE/final -> PREPARING -> AWAITING_CONSENT
+     * Failure always returns to IDLE, so preparation can never get stuck.
      */
-    suspend fun prepareCleanup(): CleanupPreparationResult {
-        // Legal state check: only allow from IDLE or after final states
+    suspend fun prepareCleanup(action: ResidueAction): CleanupPreparationResult {
         val currentStatus = _state.operationStatus
-        if (currentStatus == OperationStatus.PREPARING ||
-            currentStatus == OperationStatus.AWAITING_CONSENT ||
-            currentStatus == OperationStatus.EXECUTING) {
-            return CleanupPreparationResult(success = false, errorMessage = "عملية أخرى قيد التنفيذ")
+        if (!preparationAllowed(currentStatus)) {
+            return CleanupPreparationResult(
+                success = false,
+                errorMessage = "عملية أخرى قيد التنفيذ",
+            )
         }
 
         val facts = _state.facts
@@ -246,356 +292,481 @@ class ResidueSharedViewModel(
             return CleanupPreparationResult(success = false, errorMessage = "لا توجد بيانات فحص")
         }
 
-        // Determine cleanup scope based on current selections and scope settings
-        val (targetItemIds, predictedBytes, actionType) = determineCleanupScope()
-        if (targetItemIds.isEmpty() || predictedBytes <= 0) {
-            return CleanupPreparationResult(success = false, errorMessage = "لا توجد ملفات قابلة للتنظيف في النطاق المحدد")
+        val candidates = residueCandidatesOf(facts)
+        val plan = when (action) {
+            ResidueAction.CLEANUP_SELECTED -> planSelectedCleanup(
+                candidates = candidates,
+                selected = _state.selectedItems,
+                protected = _state.protectedItems,
+                keepers = duplicateKeeperSetOf(facts),
+            )
+
+            ResidueAction.CLEAR_OWN_CACHE -> planWholeCacheCleanup(
+                cacheBytes = facts.ownCacheBytes,
+                cacheFiles = facts.ownCacheFiles,
+                protected = _state.protectedItems,
+            )
+        }
+
+        if (!plan.hasExecutableTargets) {
+            return CleanupPreparationResult(
+                success = false,
+                errorMessage = rejectionMessage(action, plan),
+            )
         }
 
         _state = _state.copy(operationStatus = OperationStatus.PREPARING)
 
-        val opId = withContext(Dispatchers.IO) {
-            repository.createOperationRequest(
-                scanSessionId = _state.lastScanId ?: "",
-                serviceId = "app_residue",
-                requestedAction = actionType,
-                selectionCount = targetItemIds.size,
-                keeperIds = _state.protectedItems.toList(),
-                exclusionIds = _state.selectedItems.toList(), // Note: exclusions are items user explicitly excluded
-                predictedEligibleBytes = predictedBytes,
+        // Any failure below returns the UI to IDLE rather than leaving PREPARING.
+        return try {
+            val preOp = withContext(Dispatchers.IO) { measureOwnCache(appContext) }
+
+            val journal = journalFor(plan)
+            val opId = withContext(Dispatchers.IO) {
+                repository.createOperationRequest(
+                    scanSessionId = _state.lastScanId ?: "",
+                    serviceId = "app_residue",
+                    requestedAction = journal.requestedAction,
+                    selectionCount = journal.selectionCount,
+                    keeperIds = journal.keeperIds,
+                    exclusionIds = journal.exclusionIds,
+                    predictedEligibleBytes = journal.predictedEligibleBytes,
+                )
+            }
+
+            _state = _state.copy(
+                pendingOperationId = opId,
+                pendingOperationAction = plan.action.wire,
+                pendingOperationPredictedBytes = plan.predictedBytes,
+                pendingPlan = plan,
+                preparedCacheBefore = preOp,
+                operationStatus = OperationStatus.AWAITING_CONSENT,
+            )
+            CleanupPreparationResult(success = true, operationId = opId)
+        } catch (e: CancellationException) {
+            // Preparation is not destructive: releasing the slot is always safe.
+            withContext(NonCancellable) { resetAfterPreparationFailure() }
+            throw e
+        } catch (e: Exception) {
+            resetAfterPreparationFailure()
+            CleanupPreparationResult(
+                success = false,
+                errorMessage = e.message ?: "تعذّر تحضير العملية",
             )
         }
-
-        // Capture pre-operation existence for verification
-        val preOpExistence = withContext(Dispatchers.IO) {
-            targetItemIds.associateWith { itemId ->
-                checkItemExists(appContext, itemId)
-            }
-        }
-        val preOpSizes = withContext(Dispatchers.IO) {
-            targetItemIds.associateWith { itemId ->
-                getItemSize(appContext, itemId)
-            }
-        }
-
-        _state = _state.copy(
-            pendingOperationId = opId,
-            pendingOperationAction = actionType,
-            pendingOperationPredictedBytes = predictedBytes,
-            pendingOperationScope = CleanupScope(
-                targetItemIds = targetItemIds,
-                preOpExistence = preOpExistence,
-                preOpSizes = preOpSizes,
-                pendingOperationId = opId,
-            ),
-            operationStatus = OperationStatus.AWAITING_CONSENT,
-        )
-
-        return CleanupPreparationResult(success = true, operationId = opId)
     }
 
+    private suspend fun resetAfterPreparationFailure() {
+        _state = _state.copy(
+            operationStatus = OperationStatus.IDLE,
+            pendingOperationId = null,
+            pendingOperationAction = null,
+            pendingOperationPredictedBytes = 0L,
+            pendingPlan = null,
+            preparedCacheBefore = null,
+        )
+    }
+
+    // ------------------------------------------------------------ execution
+
     /**
-     * Executes the prepared cleanup with explicit consent bound to the operation ID.
-     * Legal transitions: AWAITING_CONSENT -> EXECUTING -> VERIFIED|PARTIAL|NO_CHANGE|FAILED
-     * Rejects: missing operation ID, stale operation ID, invalid state, consent mismatch.
+     * Executes the prepared cleanup with explicit consent bound to [operationId].
+     *
+     * The prepared plan is re-derived from live state immediately before any
+     * destructive call: if protection or the reviewed scope drifted, consent is
+     * invalidated and nothing is deleted.
      */
     fun executeCleanup(operationId: String, consentGranted: Boolean): CleanupExecutionResult {
         val pendingOpId = _state.pendingOperationId
-        val pendingScope = _state.pendingOperationScope
+            ?: return CleanupExecutionResult(
+                success = false,
+                errorMessage = "لا توجد عملية بانتظار الموافقة",
+                finalStatus = OperationStatus.FAILED,
+            )
+        val prepared = _state.pendingPlan
 
-        // Validate operation identity
-        if (pendingOpId == null || operationId != pendingOpId) {
-            return CleanupExecutionResult(success = false, errorMessage = "معرف عملية غير صالح أو منتهي الصلاحية", finalStatus = OperationStatus.FAILED)
+        if (!consentMatchesPending(pendingOpId, operationId)) {
+            return CleanupExecutionResult(
+                success = false,
+                errorMessage = "معرّف العملية غير مطابق - رفض التنفيذ",
+                finalStatus = OperationStatus.FAILED,
+            )
         }
-        if (pendingScope == null) {
-            return CleanupExecutionResult(success = false, errorMessage = "نطاق العملية غير متاح", finalStatus = OperationStatus.FAILED)
+        if (prepared == null) {
+            return CleanupExecutionResult(
+                success = false,
+                errorMessage = "لا توجد خطة محضّرة",
+                finalStatus = OperationStatus.FAILED,
+            )
         }
         if (_state.operationStatus != OperationStatus.AWAITING_CONSENT) {
-            return CleanupExecutionResult(success = false, errorMessage = "العملية ليست في انتظار الموافقة", finalStatus = OperationStatus.FAILED)
+            return CleanupExecutionResult(
+                success = false,
+                errorMessage = "الحالة غير صالحة للتنفيذ",
+                finalStatus = OperationStatus.FAILED,
+            )
+        }
+
+        // Explicit operation identity. An unknown or tampered action is rejected
+        // outright - there is no "otherwise wipe the whole cache" default.
+        val declaredAction = ResidueAction.fromWire(_state.pendingOperationAction)
+            ?: return CleanupExecutionResult(
+                success = false,
+                errorMessage = "إجراء غير معروف - رُفض التنفيذ",
+                finalStatus = OperationStatus.FAILED,
+            )
+        if (declaredAction != prepared.action) {
+            return CleanupExecutionResult(
+                success = false,
+                errorMessage = "إجراء العملية لا يطابق الخطة المحضّرة - رُفض التنفيذ",
+                finalStatus = OperationStatus.FAILED,
+            )
         }
 
         if (!consentGranted) {
-            // Explicit cancellation - record consent as false
-            cleanupJob?.cancel()
-            cleanupJob = scope.launch {
-                withContext(Dispatchers.IO) {
-                    repository.recordConsent(pendingOpId, granted = false)
-                }
-            }
             _state = _state.copy(
                 operationStatus = OperationStatus.CANCELLED,
+                lastOperationResult = "CANCELLED",
                 pendingOperationId = null,
                 pendingOperationAction = null,
                 pendingOperationPredictedBytes = 0L,
-                pendingOperationScope = null,
+                pendingPlan = null,
+                preparedCacheBefore = null,
             )
-            return CleanupExecutionResult(success = false, errorMessage = "تم إلغاء الإذن", finalStatus = OperationStatus.CANCELLED)
+            scope.launch {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    repository.recordConsent(pendingOpId, granted = false)
+                }
+            }
+            return CleanupExecutionResult(
+                success = false,
+                errorMessage = "لم يُنفّذ التنظيف",
+                finalStatus = OperationStatus.CANCELLED,
+            )
         }
 
-        // Legal state transition: AWAITING_CONSENT -> EXECUTING
         _state = _state.copy(operationStatus = OperationStatus.EXECUTING)
 
+        // Executes on the view-model scope, so leaving the screen cannot cancel a
+        // destructive operation half-way.
         cleanupJob = scope.launch {
             try {
+                val current = withContext(Dispatchers.IO) { rebuildPlan(prepared.action) }
+                val validation = validateResiduePlan(prepared, current)
+                if (!validation.allowed) {
+                    withContext(Dispatchers.IO) {
+                        repository.recordItemOutcomes(
+                            pendingOpId,
+                            listOf(
+                                Outcome(
+                                    itemId = "authorization_invalidated",
+                                    result = "REJECTED",
+                                    exists = true,
+                                    bytes = null,
+                                    error = validation.rejection.name,
+                                ).toEntity(pendingOpId),
+                            ),
+                            finalStatus = OperationStatus.CANCELLED.name,
+                        )
+                    }
+                    withContext(NonCancellable) {
+                        _state = _state.copy(
+                            operationStatus = OperationStatus.CANCELLED,
+                            lastOperationResult = validation.rejection.name,
+                            lastOperationVerified = false,
+                            lastFreedBytes = null,
+                            prepareError = validation.message,
+                            pendingOperationId = null,
+                            pendingOperationAction = null,
+                            pendingOperationPredictedBytes = 0L,
+                            pendingPlan = null,
+                            preparedCacheBefore = null,
+                        )
+                    }
+                    return@launch
+                }
+
+                withContext(Dispatchers.IO) { repository.recordConsent(pendingOpId, granted = true) }
+
+                val outcome = when (prepared.action) {
+                    ResidueAction.CLEAR_OWN_CACHE -> runCacheCleanup(pendingOpId)
+                    ResidueAction.CLEANUP_SELECTED -> runSelectedCacheCleanup(pendingOpId)
+                }
+
                 withContext(Dispatchers.IO) {
-                    repository.recordConsent(pendingOpId, granted = true)
+                    repository.updateOperationStatus(pendingOpId, outcome.finalStatus.name)
                 }
 
-                val actionType = _state.pendingOperationAction ?: "clear_own_cache"
-                val (freedBytes, verified, itemResults) = when (actionType) {
-                    "clear_own_cache" -> executeCacheCleanup(pendingScope)
-                    "cleanup_selected" -> executeSelectiveCleanup(pendingScope)
-                    else -> executeCacheCleanup(pendingScope) // fallback
-                }
-
-                val finalStatus = when {
-                    verified -> OperationStatus.VERIFIED
-                    freedBytes > 0 -> OperationStatus.PARTIAL
-                    else -> OperationStatus.NO_CHANGE
-                }
-
-                withContext(Dispatchers.IO) {
-                    repository.recordItemOutcomes(
-                        pendingOpId,
-                        itemResults,
-                        finalStatus = finalStatus.name
+                withContext(NonCancellable) {
+                    _state = reconciled(
+                        _state.copy(
+                            facts = refreshFacts(),
+                            operationStatus = outcome.finalStatus,
+                            lastFreedBytes = outcome.reclaimedBytes,
+                            lastOperationResult = outcome.report,
+                            lastOperationVerified = outcome.verified,
+                            prepareError = null,
+                            pendingOperationId = null,
+                            pendingOperationAction = null,
+                            pendingOperationPredictedBytes = 0L,
+                            pendingPlan = null,
+                            preparedCacheBefore = null,
+                        )
                     )
                 }
-
-                // Refresh device facts after cleanup
-                val refreshedFacts = withContext(Dispatchers.IO) { readDeviceFactsFiltered(appContext, _state.includeMediaStore) }
-                DeviceFactsCache.publish(refreshedFacts)
-
-                _state = _state.copy(
-                    facts = refreshedFacts,
-                    operationStatus = finalStatus,
-                    lastFreedBytes = freedBytes,
-                    lastOperationResult = when {
-                        verified -> "SUCCESS"
-                        freedBytes > 0 -> "PARTIAL"
-                        else -> "NO_CHANGE"
-                    },
-                    lastOperationVerified = verified,
-                    pendingOperationId = null,
-                    pendingOperationAction = null,
-                    pendingOperationPredictedBytes = 0L,
-                    pendingOperationScope = null,
-                )
-                scanResidue() // Refresh after cleanup
-
             } catch (e: CancellationException) {
-                // Cleanup was cancelled mid-execution - do not claim success
-                withContext(Dispatchers.IO) {
-                    repository.recordItemOutcomes(pendingOpId, listOf(
-                        com.knoux.ai.database.OperationItemOutcomeEntity(
-                            operationId = pendingOpId,
-                            itemId = "cleanup_cancelled",
-                            result = "CANCELLED",
-                            postQueryExists = true,
-                            measuredBytes = 0L,
-                            providerError = "Operation cancelled",
-                            completedAt = System.currentTimeMillis(),
+                // Mid-execution cancellation is not proof that nothing was deleted.
+                // Recover durably and report only what was measured, without erasing any
+                // already-verified per-item outcome.
+                withContext(NonCancellable) {
+                    val after = runCatching {
+                        withContext(Dispatchers.IO) { measureOwnCache(appContext) }
+                    }.getOrNull() ?: CacheMeasurement.UNKNOWN
+
+                    // Durable recovery. This is the only record that the run was
+                    // interrupted, and it is written here because the ordinary success
+                    // path never ran. It cannot be mistaken for a verified deletion:
+                    // the result is INTERRUPTED and the final status is UNKNOWN. It uses
+                    // its own item id so an outcome already journaled for a real
+                    // target is never overwritten.
+                    val before = _state.preparedCacheBefore
+                    val measured = if (before != null && before.measured && after.measured) {
+                        (before.bytes - after.bytes).coerceAtLeast(0L)
+                    } else {
+                        null
+                    }
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            repository.recordItemOutcomes(
+                                pendingOpId,
+                                listOf(
+                                    Outcome(
+                                        itemId = INTERRUPTED_ITEM_ID,
+                                        result = "INTERRUPTED",
+                                        exists = after.files > 0,
+                                        bytes = measured,
+                                        error = if (measured == null) {
+                                            "post_cancel_measurement_unavailable"
+                                        } else {
+                                            null
+                                        },
+                                    ).toEntity(pendingOpId),
+                                ),
+                                finalStatus = OperationStatus.UNKNOWN.name,
+                            )
+                        }
+                    }
+
+                    // A cancelled run is not evidence that nothing was deleted, so the
+                    // reported status comes from the measurement just taken, not from
+                    // the word "cancelled". Only an unmeasurable post-state is UNKNOWN.
+                    val verification = classifyCacheCleanup(
+                        before = before ?: CacheMeasurement.UNKNOWN,
+                        after = after,
+                    )
+                    val honestStatus = if (measured == null) {
+                        OperationStatus.UNKNOWN
+                    } else {
+                        statusFor(verification)
+                    }
+
+                    _state = reconciled(
+                        _state.copy(
+                            operationStatus = honestStatus,
+                            lastOperationResult = "INTERRUPTED_${verification.verification.name}",
+                            lastOperationVerified = false,
+                            lastFreedBytes = null,
+                            pendingOperationId = null,
+                            pendingOperationAction = null,
+                            pendingOperationPredictedBytes = 0L,
+                            pendingPlan = null,
+                            preparedCacheBefore = null,
+                            cacheMeasuredAfter = after,
                         )
-                    ), finalStatus = OperationStatus.CANCELLED.name)
+                    )
                 }
-                _state = _state.copy(
-                    operationStatus = OperationStatus.CANCELLED,
-                    lastOperationResult = "CANCELLED",
-                    pendingOperationId = null,
-                    pendingOperationAction = null,
-                    pendingOperationPredictedBytes = 0L,
-                    pendingOperationScope = null,
-                )
                 throw e
             } catch (e: Exception) {
-                withContext(Dispatchers.IO) {
-                    repository.recordItemOutcomes(pendingOpId, listOf(
-                        com.knoux.ai.database.OperationItemOutcomeEntity(
-                            operationId = pendingOpId,
-                            itemId = "cleanup_error",
-                            result = "ERROR",
-                            postQueryExists = true,
-                            measuredBytes = 0L,
-                            providerError = e.message,
-                            completedAt = System.currentTimeMillis(),
-                        )
-                    ), finalStatus = OperationStatus.FAILED.name)
+                withContext(NonCancellable) {
+                    val after = runCatching { withContext(Dispatchers.IO) { measureOwnCache(appContext) } }
+                        .getOrNull()
+                        ?: CacheMeasurement.UNKNOWN
+
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            repository.recordItemOutcomes(
+                                pendingOpId,
+                                listOf(
+                                    Outcome(
+                                        itemId = "cleanup_error",
+                                        result = "ERROR",
+                                        exists = after.files > 0,
+                                        bytes = null,
+                                        error = e.message,
+                                    ).toEntity(pendingOpId),
+                                ),
+                                finalStatus = OperationStatus.FAILED.name,
+                            )
+                        }
+                    }
+
+                    _state = _state.copy(
+                        operationStatus = OperationStatus.FAILED,
+                        lastOperationResult = "ERROR",
+                        lastOperationVerified = false,
+                        cacheMeasuredAfter = after,
+                        pendingOperationId = null,
+                        pendingOperationAction = null,
+                        pendingOperationPredictedBytes = 0L,
+                        pendingPlan = null,
+                        preparedCacheBefore = null,
+                    )
                 }
-                _state = _state.copy(
-                    operationStatus = OperationStatus.FAILED,
-                    lastOperationResult = "ERROR",
-                    pendingOperationId = null,
-                    pendingOperationAction = null,
-                    pendingOperationPredictedBytes = 0L,
-                    pendingOperationScope = null,
-                )
             }
         }
 
         return CleanupExecutionResult(success = true, finalStatus = OperationStatus.EXECUTING)
     }
 
-    /** Cancels a pending operation. Only allowed from AWAITING_CONSENT state. */
+    /** Cancels a pending operation before execution. Only legal from AWAITING_CONSENT. */
     fun cancelPendingOperation() {
-        val currentStatus = _state.operationStatus
-        if (currentStatus != OperationStatus.AWAITING_CONSENT) return
-
+        if (_state.operationStatus != OperationStatus.AWAITING_CONSENT) return
         val opId = _state.pendingOperationId ?: return
-        cleanupJob?.cancel()
-        cleanupJob = scope.launch {
-            withContext(Dispatchers.IO) {
-                repository.recordConsent(opId, granted = false)
-            }
-        }
         _state = _state.copy(
             operationStatus = OperationStatus.CANCELLED,
             pendingOperationId = null,
             pendingOperationAction = null,
             pendingOperationPredictedBytes = 0L,
-            pendingOperationScope = null,
+            pendingPlan = null,
+            preparedCacheBefore = null,
+            lastOperationResult = "CANCELLED",
+        )
+        scope.launch {
+            withContext(Dispatchers.IO + NonCancellable) {
+                repository.recordConsent(opId, granted = false)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- internals
+
+    private suspend fun runCacheCleanup(operationId: String): CleanupOutcome {
+        val before = withContext(Dispatchers.IO) { measureOwnCache(appContext) }
+
+        // If the pre-state cannot be measured, deleting anyway would produce a change
+        // we could not attribute or report: "UNKNOWN" is only honest if we did not
+        // first perform an unmeasured destructive act and then shrug at it.
+        if (!canExecuteMeasuredCleanup(before)) {
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    repository.recordItemOutcomes(
+                        operationId,
+                        listOf(
+                            Outcome(
+                                itemId = OWN_CACHE_ID,
+                                result = "UNVERIFIED",
+                                exists = true,
+                                bytes = null,
+                                error = "pre_measurement_failed",
+                            ).toEntity(operationId),
+                        ),
+                        finalStatus = OperationStatus.UNKNOWN.name,
+                    )
+                }
+            }
+            return CleanupOutcome(
+                finalStatus = OperationStatus.UNKNOWN,
+                reclaimedBytes = 0L,
+                verified = false,
+                report = "UNKNOWN",
+                cacheAfter = CacheMeasurement.UNKNOWN,
+            )
+        }
+
+        withContext(Dispatchers.IO) { clearOwnCache(appContext) }
+        val after = withContext(Dispatchers.IO) { measureOwnCache(appContext) }
+
+        val verification = classifyCacheCleanup(before, after)
+        val finalStatus = statusFor(verification)
+
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) {
+                repository.recordItemOutcomes(
+                    operationId,
+                    listOf(
+                        Outcome(
+                            itemId = OWN_CACHE_ID,
+                            result = when (verification.verification) {
+                                CleanupVerification.COMPLETE -> "SUCCESS"
+                                CleanupVerification.PARTIAL -> "PARTIAL"
+                                CleanupVerification.NO_CHANGE -> "NO_CHANGE"
+                                CleanupVerification.UNKNOWN -> "UNVERIFIED"
+                            },
+                            exists = after.files > 0,
+                            bytes = verification.reclaimedBytes,
+                            error = verification.message.takeIf {
+                                verification.verification == CleanupVerification.UNKNOWN
+                            },
+                        ).toEntity(operationId),
+                    ),
+                    finalStatus = finalStatus.name,
+                )
+            }
+        }
+
+        return CleanupOutcome(
+            finalStatus = finalStatus,
+            reclaimedBytes = verification.reclaimedBytes,
+            verified = verification.verifiedClean,
+            report = verification.verification.name,
+            cacheAfter = after,
         )
     }
 
-    /** Determines what cleanup action to perform based on current state. */
-    private fun determineCleanupScope(): Triple<List<String>, Long, String> {
-        val facts = _state.facts
-        val includeMediaStore = _state.includeMediaStore
+    /**
+     * Selective cleanup. Only targets that are still executable right now are
+     * touched; the plan signature was already re-validated by the caller.
+     */
+    private suspend fun runSelectedCacheCleanup(operationId: String): CleanupOutcome {
+        val outsideCache = _state.pendingPlan?.targets.orEmpty()
+            .filter { ResidueTargetKind.forItem(it) != ResidueTargetKind.APP_CACHE }
 
-        // If user has selected specific items, use those
-        if (_state.selectedItems.isNotEmpty()) {
-            val selectedList = _state.selectedItems.toList()
-            val totalBytes = _state.selectedBytes
-            return Triple(selectedList, totalBytes, "cleanup_selected")
+        // Defence in depth: an unsupported target must never reach the adapter even if
+        // a future caller forgets to validate first.
+        if (outsideCache.isNotEmpty()) {
+            return CleanupOutcome(
+                finalStatus = OperationStatus.FAILED,
+                reclaimedBytes = 0L,
+                verified = false,
+                report = "UNSUPPORTED_TARGET",
+                cacheAfter = CacheMeasurement.UNKNOWN,
+            )
         }
 
-        // Default: KNOUX own cache cleanup
-        val cacheBytes = facts.ownCacheBytes
-        if (cacheBytes > 0) {
-            return Triple(listOf("knoux_own_cache"), cacheBytes, "clear_own_cache")
-        }
-
-        // MediaStore duplicates if enabled and available
-        if (includeMediaStore && facts.media.duplicateGroups.isNotEmpty()) {
-            val reclaimable = facts.media.duplicateGroups.sumOf { it.reclaimableBytes }
-            if (reclaimable > 0) {
-                val itemIds = facts.media.duplicateGroups.flatMap { group ->
-                    group.uris.drop(1) // Keep first as keeper
-                }
-                return Triple(itemIds, reclaimable, "cleanup_selected")
-            }
-        }
-
-        return Triple(emptyList(), 0L, "clear_own_cache")
+        return runCacheCleanup(operationId)
     }
 
-    /** Executes KNOUX own cache cleanup with proper verification. */
-    private suspend fun executeCacheCleanup(scope: CleanupScope): Triple<Long, Boolean, List<com.knoux.ai.database.OperationItemOutcomeEntity>> {
-        val ctx = appContext
-        val before = withContext(Dispatchers.IO) { ownCacheBytes(ctx).first }
-        val freed = withContext(Dispatchers.IO) { clearOwnCache(ctx) }
-        val after = withContext(Dispatchers.IO) { ownCacheBytes(ctx).first }
-        val verified = after < before
+    private suspend fun rebuildPlan(action: ResidueAction): ResiduePlan {
+        val facts = withContext(Dispatchers.IO) { readDeviceFacts(appContext, includeMedia = _state.includeMediaStore) }
+        val candidates = residueCandidatesOf(facts)
+        return when (action) {
+            ResidueAction.CLEANUP_SELECTED -> planSelectedCleanup(
+                candidates = candidates,
+                selected = _state.selectedItems,
+                protected = _state.protectedItems,
+                keepers = duplicateKeeperSetOf(facts),
+            )
 
-        val itemResult = com.knoux.ai.database.OperationItemOutcomeEntity(
-            operationId = scope.pendingOperationId ?: "",
-            itemId = "knoux_own_cache",
-            result = if (verified) "SUCCESS" else "NO_CHANGE",
-            postQueryExists = after > 0L,
-            measuredBytes = freed,
-            providerError = null,
-            completedAt = System.currentTimeMillis(),
-        )
-
-        return Triple(freed, verified, listOf(itemResult))
-    }
-
-    /** Executes selective cleanup of specific items with per-item verification. */
-    private suspend fun executeSelectiveCleanup(scope: CleanupScope): Triple<Long, Boolean, List<com.knoux.ai.database.OperationItemOutcomeEntity>> {
-        val ctx = appContext
-        val itemResults = mutableListOf<com.knoux.ai.database.OperationItemOutcomeEntity>()
-        var totalFreed = 0L
-        var deletedCount = 0
-        var failedCount = 0
-
-        for (itemId in scope.targetItemIds) {
-            val preExisted = scope.preOpExistence[itemId] ?: false
-            val preSize = scope.preOpSizes[itemId] ?: 0L
-
-            // Attempt deletion
-            val deleted = withContext(Dispatchers.IO) {
-                deleteItemById(ctx, itemId)
-            }
-
-            // Post-operation verification
-            val existsAfter = withContext(Dispatchers.IO) {
-                checkItemExists(ctx, itemId)
-            }
-
-            val verification = when {
-                !preExisted && !existsAfter -> VerificationResult.CONFIRMED_ABSENT // Was absent, still absent
-                preExisted && !existsAfter -> VerificationResult.CONFIRMED_ABSENT // Existed, now gone
-                preExisted && existsAfter -> VerificationResult.EXISTS // Still exists
-                else -> VerificationResult.UNKNOWN
-            }
-
-            when (verification) {
-                VerificationResult.CONFIRMED_ABSENT -> {
-                    if (preExisted) {
-                        totalFreed += preSize
-                        deletedCount++
-                        itemResults.add(com.knoux.ai.database.OperationItemOutcomeEntity(
-                            operationId = scope.pendingOperationId ?: "",
-                            itemId = itemId,
-                            result = "SUCCESS",
-                            postQueryExists = false,
-                            measuredBytes = preSize,
-                            providerError = null,
-                            completedAt = System.currentTimeMillis(),
-                        ))
-                    } else {
-                        // Didn't exist before, still absent - NOT_FOUND
-                        failedCount++
-                        itemResults.add(com.knoux.ai.database.OperationItemOutcomeEntity(
-                            operationId = scope.pendingOperationId ?: "",
-                            itemId = itemId,
-                            result = "NOT_FOUND",
-                            postQueryExists = false,
-                            measuredBytes = 0L,
-                            providerError = "Item did not exist before operation",
-                            completedAt = System.currentTimeMillis(),
-                        ))
-                    }
-                }
-                VerificationResult.EXISTS -> {
-                    failedCount++
-                    itemResults.add(com.knoux.ai.database.OperationItemOutcomeEntity(
-                        operationId = scope.pendingOperationId ?: "",
-                        itemId = itemId,
-                        result = "FAILED",
-                        postQueryExists = true,
-                        measuredBytes = 0L,
-                        providerError = "Deletion did not remove the item",
-                        completedAt = System.currentTimeMillis(),
-                    ))
-                }
-                VerificationResult.UNKNOWN -> {
-                    failedCount++
-                    itemResults.add(com.knoux.ai.database.OperationItemOutcomeEntity(
-                        operationId = scope.pendingOperationId ?: "",
-                        itemId = itemId,
-                        result = "UNVERIFIED",
-                        postQueryExists = false,
-                        measuredBytes = 0L,
-                        providerError = "Post-operation verification unavailable",
-                        completedAt = System.currentTimeMillis(),
-                    ))
-                }
-            }
+            ResidueAction.CLEAR_OWN_CACHE -> planWholeCacheCleanup(
+                cacheBytes = facts.ownCacheBytes,
+                cacheFiles = facts.ownCacheFiles,
+                protected = _state.protectedItems,
+            )
         }
-
-        val allVerified = failedCount == 0 && deletedCount > 0
-        return Triple(totalFreed, allVerified, itemResults)
     }
+
+    private suspend fun refreshFacts(): DeviceFacts =
+        withContext(Dispatchers.IO) { readDeviceFacts(appContext, includeMedia = _state.includeMediaStore) }
 
     override fun onCleared() {
         scanJob?.cancel()
@@ -604,67 +775,84 @@ class ResidueSharedViewModel(
     }
 }
 
-/** Reads device facts with optional MediaStore filtering. */
-private fun readDeviceFactsFiltered(ctx: Context, includeMediaStore: Boolean): DeviceFacts {
-    val facts = readDeviceFacts(ctx)
-    if (!includeMediaStore) {
-        return facts.copy(
-            media = facts.media.copy(
-                images = 0,
-                videos = 0,
-                imagesBytes = 0L,
-                videosBytes = 0L,
-                duplicateGroups = emptyList(),
-                duplicateCandidates = 0,
-                largestFiles = emptyList(),
-                permissionGranted = false,
-            )
-        )
-    }
-    return facts
+/** Keeps the derived byte counter tied to authoritative item metadata. */
+private fun reconciled(state: ResidueSharedState): ResidueSharedState {
+    val candidates = residueCandidatesOf(state.facts)
+    // A rescan can drop a candidate (media deleted, permission revoked, files gone).
+    // Carrying a stale id forward would let "clean what I reviewed" mean an item that
+    // is no longer in the reviewed list, so the selection is pruned to real candidates.
+    val knownIds = candidates.mapTo(HashSet()) { it.itemId }
+    val selection = state.selectedItems.filterTo(HashSet()) { it in knownIds }
+    val bytes = candidates
+        .filter { it.itemId in selection && it.kind.executableHere }
+        .sumOf { it.bytes }
+    return state.copy(selectedItems = selection, selectedBytes = bytes)
 }
 
-/** Checks if an item exists by ID. */
-private fun checkItemExists(ctx: Context, itemId: String): Boolean {
-    return when (itemId) {
-        "knoux_own_cache" -> {
-            val (bytes, _) = ownCacheBytes(ctx)
-            bytes > 0
+/** Every observation the scan produced, executable or merely informational. */
+internal fun residueCandidatesOf(facts: DeviceFacts): List<ResidueCandidate> {
+    val cache = listOf(
+        ResidueCandidate(
+            itemId = OWN_CACHE_ID,
+            kind = ResidueTargetKind.APP_CACHE,
+            bytes = facts.ownCacheBytes,
+        ),
+    )
+
+    val media = buildList {
+        facts.media.duplicateGroups.forEach { group ->
+            group.uris.forEach { uri ->
+                add(ResidueCandidate(uri, ResidueTargetKind.MEDIA_STORE, group.sizeBytes))
+            }
         }
-        else -> {
-            // For MediaStore items, would need URI-based check
-            // Simplified for now
-            true
+        facts.media.largestFiles.forEach { file ->
+            add(ResidueCandidate(file.uriString, ResidueTargetKind.MEDIA_STORE, file.sizeBytes))
         }
-    }
+    }.distinctBy { it.itemId }
+
+    return cache + media
 }
 
-/** Gets the size of an item by ID. */
-private fun getItemSize(ctx: Context, itemId: String): Long {
-    return when (itemId) {
-        "knoux_own_cache" -> ownCacheBytes(ctx).first
-        else -> 0L // Would need MediaStore query for actual items
-    }
+/** The keeper of every duplicate group: the first URI, never deletable. */
+internal fun duplicateKeeperSetOf(facts: DeviceFacts): Set<String> =
+    facts.media.duplicateGroups.mapNotNull { it.uris.firstOrNull() }.toSet()
+
+private fun rejectionMessage(action: ResidueAction, plan: ResiduePlan): String = when {
+    action == ResidueAction.CLEANUP_SELECTED && plan.targets.isEmpty() ->
+        "لم تحدد أي ملف مدعوم للتنظيف. الملفات المدعومة هنا هي كاش KNOUX فقط."
+    else -> "لا توجد ملفات قابلة للتنظيف في النطاق المحدد"
 }
 
-/** Deletes an item by ID. */
-private fun deleteItemById(ctx: Context, itemId: String): Boolean {
-    return when (itemId) {
-        "knoux_own_cache" -> {
-            val (before, _) = ownCacheBytes(ctx)
-            val freed = clearOwnCache(ctx)
-            val (after, _) = ownCacheBytes(ctx)
-            after < before
-        }
-        else -> false // Would need MediaStore deletion for actual items
-    }
+/** A measured outcome row, with honest nulls where nothing was measured named. */
+private data class Outcome(
+    val itemId: String,
+    val result: String,
+    val exists: Boolean,
+    val bytes: Long?,
+    val error: String?,
+) {
+    fun toEntity(operationId: String) = OperationItemOutcomeEntity(
+        operationId = operationId,
+        itemId = itemId,
+        result = result,
+        postQueryExists = exists,
+        measuredBytes = bytes,
+        providerError = error,
+        completedAt = System.currentTimeMillis(),
+    )
 }
+
+private data class CleanupOutcome(
+    val finalStatus: OperationStatus,
+    val reclaimedBytes: Long,
+    val verified: Boolean,
+    val report: String,
+    val cacheAfter: CacheMeasurement,
+)
 
 /** Cleanup scope with pre-operation snapshot for verification. */
 data class CleanupScope(
     val targetItemIds: List<String>,
-    val preOpExistence: Map<String, Boolean>,
-    val preOpSizes: Map<String, Long>,
     val pendingOperationId: String? = null,
 )
 
@@ -688,20 +876,36 @@ data class ResidueSharedState(
     val pendingOperationId: String? = null,
     val pendingOperationAction: String? = null,
     val pendingOperationPredictedBytes: Long = 0L,
-    val pendingOperationScope: CleanupScope? = null,
+    val pendingPlan: ResiduePlan? = null,
+    val preparedCacheBefore: CacheMeasurement? = null,
+    val cacheMeasuredAfter: CacheMeasurement? = null,
     val operationStatus: OperationStatus = OperationStatus.IDLE,
     val lastFreedBytes: Long? = null,
     val lastOperationResult: String? = null,
     val lastOperationVerified: Boolean = false,
+    /** Honest reason a preparation or execution was refused, shown to the user. */
+    val prepareError: String? = null,
 ) {
     val loaded: Boolean get() = facts.computedAt > 0L
+
+    /** Bytes measured in this app's own cache directories. */
+    val ownCacheBytes: Long get() = facts.ownCacheBytes
+
     val hasPendingOperation: Boolean get() = pendingOperationId != null
-    val canPrepareCleanup: Boolean get() = operationStatus == OperationStatus.IDLE ||
-        operationStatus == OperationStatus.VERIFIED ||
-        operationStatus == OperationStatus.PARTIAL ||
-        operationStatus == OperationStatus.NO_CHANGE ||
-        operationStatus == OperationStatus.FAILED ||
-        operationStatus == OperationStatus.CANCELLED
+
+    /** True only when a fresh, executable selection exists. */
+    val hasExecutableSelection: Boolean
+        get() = selectedItems.any { it == OWN_CACHE_ID && it !in protectedItems } &&
+            facts.ownCacheBytes > 0L
+
+    val canPrepareCleanup: Boolean
+        get() = operationStatus == OperationStatus.IDLE ||
+            operationStatus == OperationStatus.VERIFIED ||
+            operationStatus == OperationStatus.PARTIAL ||
+            operationStatus == OperationStatus.NO_CHANGE ||
+            operationStatus == OperationStatus.UNKNOWN ||
+            operationStatus == OperationStatus.FAILED ||
+            operationStatus == OperationStatus.CANCELLED
 }
 
 /** Complete operation state machine with legal transitions. */
@@ -713,6 +917,8 @@ enum class OperationStatus {
     VERIFIED,
     PARTIAL,
     NO_CHANGE,
+    /** Executed, but the post-state could not be measured - never success. */
+    UNKNOWN,
     FAILED,
     CANCELLED,
 }

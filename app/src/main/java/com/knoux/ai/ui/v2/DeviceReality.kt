@@ -431,20 +431,58 @@ private fun File.isSymbolicLink(): Boolean = runCatching {
     java.nio.file.Files.isSymbolicLink(toPath())
 }.getOrDefault(false)
 
+/** The distinct directories this app is allowed to empty: cache, code_cache, external cache. */
+internal fun ownCacheRoots(context: Context): List<File> = listOfNotNull(
+    context.cacheDir,
+    context.codeCacheDir,
+    context.externalCacheDir,
+).distinctBy { it.absolutePath }
+
 fun ownCacheBytes(context: Context): Pair<Long, Int> {
-    val roots = listOfNotNull(
-        context.cacheDir,
-        context.codeCacheDir,
-        context.externalCacheDir,
-    )
+    val roots = ownCacheRoots(context)
     var bytes = 0L
     var files = 0
-    roots.distinctBy { it.absolutePath }.forEach { root ->
+    roots.forEach { root ->
         val (b, f) = directoryStats(root)
         bytes += b
         files += f
     }
     return bytes to files
+}
+
+/**
+ * Measures the app-owned cache and remembers whether the measurement succeeded.
+ *
+ * [ownCacheBytes] collapses a failed listing into 0 bytes, which is
+ * indistinguishable from "empty". Verification cannot be built on that: a 0 is
+ * only evidence when every root was actually listed, so any failure here
+ * propagates as [CacheMeasurement.UNKNOWN] instead of a silent zero.
+ */
+internal fun measureOwnCache(context: Context): CacheMeasurement {
+    val roots = ownCacheRoots(context)
+        .filter { runCatching { it.exists() }.getOrDefault(false) }
+    if (roots.isEmpty()) return CacheMeasurement.of(bytes = 0L, files = 0)
+
+    var bytes = 0L
+    var files = 0
+    val stack = ArrayDeque<File>()
+    roots.forEach { stack.add(it) }
+
+    while (stack.isNotEmpty()) {
+        val dir = stack.removeLast()
+        val children = runCatching { dir.listFiles() }.getOrNull()
+            ?: return CacheMeasurement.UNKNOWN
+        for (child in children) {
+            if (runCatching { child.isSymbolicLink() }.getOrDefault(false)) continue
+            if (runCatching { child.isDirectory }.getOrDefault(false)) {
+                stack.add(child)
+            } else {
+                bytes += runCatching { child.length() }.getOrNull() ?: return CacheMeasurement.UNKNOWN
+                files++
+            }
+        }
+    }
+    return CacheMeasurement.of(bytes = bytes, files = files)
 }
 
 fun clearOwnCache(context: Context): Long {
@@ -1164,12 +1202,23 @@ internal object DeviceReaders {
     fun usageAccess(context: Context): Boolean = hasUsageAccess(context)
 }
 
-fun readDeviceFacts(context: Context, withSizes: Boolean = true): DeviceFacts {
+/**
+ * Reads device facts, optionally without touching MediaStore at all.
+ *
+ * When [includeMedia] is false the media stage is skipped rather than queried and
+ * then masked: a scan that excluded MediaStore must not pay for, nor be shaped by,
+ * a media read it was told to ignore.
+ */
+fun readDeviceFacts(
+    context: Context,
+    withSizes: Boolean = true,
+    includeMedia: Boolean = true,
+): DeviceFacts {
     val battery = readBattery(context)
     val storage = readStorage(context)
     val apps = readInstalledApps(context, withSizes)
     val cache = ownCacheBytes(context)
-    val media = readMedia(context)
+    val media = if (includeMedia) readMedia(context) else MediaFacts()
     val groups = readPrivacyGroups(context, apps)
     return DeviceFacts(
         battery = battery,
