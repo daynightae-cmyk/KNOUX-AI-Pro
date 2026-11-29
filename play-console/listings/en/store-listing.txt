@@ -1,0 +1,105 @@
+# KNOUX AI — Play Store Listing (English)
+
+## App Name
+KNOUX AI
+
+## Short Description (80 chars max)
+Smart cleaner & full device analyzer — real readings, zero fake numbers.
+
+## Full Description (4000 chars max)
+
+**KNOUX AI — Your device deserves the truth, not guesswork.**
+
+Most "cleaner" apps show you random numbers and promise phantom space savings. KNOUX AI is different: every number you see is read directly from your device — storage, battery, apps, permissions, media, cache — via official Android APIs (StatFs, BatteryManager, PackageManager, MediaStore, UsageStats).
+
+---
+
+### 🔬 12 Real Services, Zero Fake Promises
+
+**🧹 Smart Clean (15 Tools)**
+- Real KNOUX cache read + official MediaStore deletion
+- Size/age filters, candidate preview, confirmation before any deletion
+- Operation log persisted in Room — what was deleted, when, how much freed
+
+**🔍 Deep Scan (6 Real Stages)**
+- Battery → Storage → Apps → Privacy → Cache → Media
+- Each stage a real system read, cancellable at any moment
+- Session saved in Room with documented result
+
+**📁 Duplicates**
+- MediaStore byte-for-byte + name-based duplicate scan
+- Grouped results, select/protect, batched deletion via Android system dialog
+- Native file viewer before any decision
+
+**🗑️ App Residue**
+- Real sources: KNOUX cache, app folders, cache/webview/logs
+- SAF directories for custom paths
+- Post-delete verification — no fake "cleaned" toasts
+
+**🛡️ Privacy**
+- Actual PackageManager permission reads
+- Grouped by type (camera, mic, location, etc.)
+- Declared vs granted app counts — no guessing
+
+**💾 Storage Analyzer**
+- StatFs for device + MediaStore for media
+- Largest files, bucket breakdown, KNOUX cache
+- Cache wipe with before/after measurement
+
+**🔋 Battery**
+- BatteryManager: level, health, temperature, voltage, charging state
+- Periodic samples logged to Room
+- Usage Access for detailed per-app consumption (optional)
+
+**🤖 AI Intelligence**
+- Recommendations built on real readings (cache, storage, battery, permissions)
+- Each recommendation opens the relevant screen or Android settings
+- No automatic application of any change
+
+**📦 App Manager**
+- Real PackageManager list with sizes (AppStorageSize)
+- System/user filter, sorting, uninstall via system dialog
+- Per-app detail: permissions, cache, usage
+
+**📊 Reports**
+- Sessions, operations, items, capabilities — live Room queries
+- Export, share, full history per service
+
+**☁️ Ecosystem Integrations**
+- Google Center: Google packages, OAuth accounts, Play settings
+- Microsoft Center: Security state, Microsoft packages
+- Mail/Cloud, Backup/Restore, Developer Studio
+
+---
+
+### ⚡ Why KNOUX AI?
+
+✅ **Real readings only** — no mock data, no "estimates"
+✅ **Verified deletion** — MediaStore.createDeleteRequest + post-delete verification
+✅ **Zero tracking** — no Analytics, no default Crashlytics, your data stays on device
+✅ **Open-source at heart** — code reads the system, doesn't ship it
+✅ **Professional visuals** — unified night design, single action circle, compact header
+
+---
+
+### 🔐 Permissions (Functional Only, No Extras)
+
+- `READ_EXTERNAL_STORAGE` / `READ_MEDIA_IMAGES` — media scan for duplicates/large files
+- `PACKAGE_USAGE_STATS` — detailed battery consumption (optional)
+- `READ_APP_OP_STATS` — app usage stats (optional)
+- `BIND_DEVICE_ADMIN` — future advanced features (optional)
+
+No network permission, no location, no microphone, no camera.
+
+---
+
+### 🎯 Who Is This For?
+
+- Users who want to know what's actually taking space on their device
+- Developers & power users who need trustworthy system readings
+- Anyone tired of "cleaner" apps lying with fake numbers
+- Privacy-conscious users: your data never leaves your device
+
+---
+
+**KNOUX AI — Because your device deserves the truth.**

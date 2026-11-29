@@ -1,0 +1,126 @@
+# KNOUX AI Privacy Policy
+
+**Last Updated:** November 30, 2026
+**Version:** 1.0.0
+
+---
+
+## 1. Core Principles
+
+**KNOUX AI does not collect, transmit, or store any personal data on external servers.**
+
+Everything happens on your device. The code reads official Android system interfaces (StatFs, BatteryManager, PackageManager, MediaStore, UsageStats) and shows you the results locally. There is no network component in the core app — no Analytics, no default Crashlytics, no tracking.
+
+---
+
+## 2. Data Read by the App (Local Only)
+
+| Category | Android Source | Purpose | Storage |
+|----------|----------------|---------|---------|
+| **Storage** | `StatFs`, `StorageManager` | Total/used/free space | RAM cache + local Room |
+| **Battery** | `BatteryManager` | Level, health, temp, voltage, status | Room (optional periodic samples) |
+| **Apps** | `PackageManager` | List, versions, sizes, declared permissions | Room (scan session) |
+| **Permissions** | `PackageManager` | Declared/granted permissions per app | Room (scan session) |
+| **Media** | `MediaStore` | Images/video, duplicates, largest files | Room (scan session) |
+| **Cache** | `Context.cacheDir` + `externalCacheDir` | KNOUX cache size/files | Room (scan session) |
+| **App Usage** | `UsageStatsManager` (optional, requires permission) | Foreground/background time per app | Room (when permission granted) |
+| **Network** | `NetworkStatsManager` (optional) | Monthly data consumption | Room (when permission granted) |
+
+**Note:** No data is read unless you press "Scan" or "Run" in each service. No automatic background scanning.
+
+---
+
+## 3. Data Stored by the App (On Your Device Only)
+
+Local **Room** database encrypted with SQLCipher (AES-256, key from Android Keystore):
+
+- **Scan History** (ScanSessionEntity): timestamp, service, item count, bytes, status
+- **Operation Requests** (OperationRequestEntity): what you asked to delete/clean, consent state
+- **Item Outcomes** (OperationItemOutcomeEntity): per-file — deleted? verified? post-delete check
+- **Battery Samples** (optional): level, temp, voltage, charging — when periodic logging enabled
+- **Permission Log**: permission changes detected by the app
+
+**No cloud sync.** Data stays on your device until you uninstall the app or clear app data from Android Settings.
+
+---
+
+## 4. Deletion & Verification (MediaStore.createDeleteRequest)
+
+When you choose to delete files (duplicates, cache, residue):
+
+1. A formal delete request is created via `MediaStore.createDeleteRequest()`
+2. **Android's official system dialog appears** — you approve or deny
+3. On approval, the system performs the deletion
+4. **KNOUX verifies post-deletion** by querying MediaStore: is the file actually gone?
+5. Result recorded (SUCCESS / FAILED / NOT_FOUND / UNVERIFIED) in Room
+
+**KNOUX never deletes files directly.** Deletion always goes through the official system dialog, and verification is by query, not assumption.
+
+---
+
+## 5. Optional Permissions (Not Requested by Default)
+
+| Permission | Purpose | When Requested |
+|------------|---------|----------------|
+| `PACKAGE_USAGE_STATS` | Detailed per-app battery consumption | When opening Battery screen and choosing "Usage breakdown" |
+| `READ_APP_OP_STATS` | App operations statistics | Same as above |
+| `BIND_DEVICE_ADMIN` | Future admin features (remote lock/wipe) | Only when enabling "Advanced Protection" |
+
+**You can use 100% of KNOUX features without granting any of these permissions.**
+
+---
+
+## 6. No Network, No Tracking, No Third Parties
+
+- ❌ No Google Analytics / Firebase Analytics
+- ❌ No Crashlytics / Sentry by default (optional in Developer Settings)
+- ❌ No ads, no ad SDKs
+- ❌ No tracking libraries (Adjust, AppsFlyer, Branch, etc.)
+- ❌ No automatic crash reporting
+
+**If you want to send a bug report:** Tap "Send Report" in Developer Settings — a local file is generated for you to share manually.
+
+---
+
+## 7. Security
+
+- **Database**: SQLCipher (AES-256) — key derived from Android Keystore
+- **Keys**: Android Keystore (Hardware-backed when available)
+- **Network**: Zero network calls in core app
+- **Backup**: `android:allowBackup="false"` for sensitive data
+
+---
+
+## 8. Your Rights
+
+Under applicable laws (GDPR, CCPA, Saudi PDPL):
+
+- **Right of Access**: All your data is visible inside the app — no hidden data
+- **Right to Erasure**: Uninstall the app or clear app data from Android Settings — database wiped completely
+- **Right to Portability**: Export reports (JSON/CSV) from Reports screen
+- **Right to Object**: No automated processing, no automated decisions — you approve every operation
+
+---
+
+## 9. Children
+
+KNOUX AI is not directed at children under 13. We do not knowingly collect children's data. If a parent discovers child data collection, contact us for immediate deletion.
+
+---
+
+## 10. Changes to This Policy
+
+Any changes posted here with updated version number and date. Material changes notified via in-app banner.
+
+---
+
+## 11. Contact
+
+For inquiries, data requests, or privacy issues:
+
+**Email:** privacy@knoux.ai
+**GitHub:** github.com/knoux/knoux-ai (for technical reports)
+
+---
+
+**KNOUX AI — Your privacy is yours. Your device, your data, your call.**
