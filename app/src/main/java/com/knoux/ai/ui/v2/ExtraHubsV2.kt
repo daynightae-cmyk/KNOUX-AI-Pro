@@ -127,7 +127,7 @@ private fun ExtraHubShell(
                 status = status,
                 statusColor = statusColor,
                 metric = metric,
-                scene = { sceneModifier -> ServiceArtScene(spec, sceneModifier) },
+                scene = { modifier -> Box(modifier) },
                 ribbonSlots = ribbonSlots,
                 modifier = Modifier.weight(1f),
                 action = {
@@ -275,7 +275,7 @@ fun V2DeveloperToolsScreen(onBack: () -> Unit, onPro: () -> Unit) {
                 label = if (facts.computedAt > 0L) "اضغط لإعادة قراءة الجهاز" else "جاري القراءة…",
                 accent = V2Cyan,
                 accent2 = V2Blue,
-                size = 118.dp,
+                size = ServiceActionOrbSize,
                 onTap = { bump() },
             )
         },
@@ -425,7 +425,7 @@ fun V2GoogleServicesScreen(onBack: () -> Unit, onPro: () -> Unit) {
                 label = if (facts.computedAt > 0L) "اضغط لإعادة قراءة حزم Google" else "جاري القراءة…",
                 accent = V2Violet,
                 accent2 = V2Cyan,
-                size = 118.dp,
+                size = ServiceActionOrbSize,
                 onTap = { bump() },
             )
         },
@@ -678,7 +678,7 @@ fun V2AdvancedSecurityScreen(onBack: () -> Unit, onPro: () -> Unit) {
                 label = if (facts.computedAt > 0L) "اضغط لإعادة قراءة حالة الأمان" else "جاري القراءة…",
                 accent = V2Green,
                 accent2 = V2Cyan,
-                size = 118.dp,
+                size = ServiceActionOrbSize,
                 onTap = { bump() },
             )
         },
@@ -923,7 +923,7 @@ fun V2BackupRestoreScreen(onBack: () -> Unit, onPro: () -> Unit) {
                 label = if (facts.computedAt > 0L) "اضغط لإعادة قراءة المساحة المتاحة" else "جاري القراءة…",
                 accent = V2Amber,
                 accent2 = V2Violet,
-                size = 118.dp,
+                size = ServiceActionOrbSize,
                 onTap = { bump() },
             )
         },

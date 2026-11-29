@@ -6,20 +6,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Owner direction (20 Nov): the service page opens on the royal stage from
- * the reference boards — large fixed header with the live instrument at
- * stage scale, the stag behind it, results scrolling beneath. These tests
- * pin the new size contract.
+ * PHOENIX direction (29 Nov): the service page opens on a compact command
+ * deck — identity line, the one service orb, title, tagline and the measured
+ * ribbon — with the real work of the service scrolling beneath. These tests
+ * pin that size contract: the deck stays small, it stays clamped, and it
+ * always leaves the results visible.
  */
 class ServiceHeaderLayoutTest {
 
     private val header = serviceHeaderHeight(maxWidth = 360.dp, compact = false)
 
     @Test
-    fun headerIsTheRoyalStageWithResultsBeneath() {
-        assertTrue("360dp stage must be at least 264dp, was $header", header >= 264.dp)
-        assertTrue("360dp stage must stay under 320dp, was $header", header <= 320.dp)
-        assertTrue("360dp stage must leave the results visible", 800.dp - header >= 480.dp)
+    fun headerIsTheCompactDeckWithResultsBeneath() {
+        assertTrue("360dp deck must be at least 180dp, was $header", header >= 180.dp)
+        assertTrue("360dp deck must stay under 230dp, was $header", header <= 230.dp)
+        assertTrue("360dp deck must leave the results visible", 800.dp - header >= 560.dp)
     }
 
     @Test
@@ -28,9 +29,9 @@ class ServiceHeaderLayoutTest {
         val mid = serviceHeaderHeight(maxWidth = 360.dp, compact = false)
         val wide = serviceHeaderHeight(maxWidth = 412.dp, compact = false)
         assertTrue("header grows with width", wide >= mid && mid >= narrow)
-        assertTrue("narrow header keeps the minimum lane", narrow >= 264.dp)
-        assertTrue("wide header is capped", wide <= 312.dp)
-        assertEquals(140.dp, serviceHeaderHeight(maxWidth = 640.dp, compact = true))
+        assertTrue("narrow header keeps the minimum lane", narrow >= 180.dp)
+        assertTrue("wide header is capped", wide <= 210.dp)
+        assertEquals(130.dp, serviceHeaderHeight(maxWidth = 640.dp, compact = true))
     }
 
     @Test

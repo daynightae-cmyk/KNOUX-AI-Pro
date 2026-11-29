@@ -1,5 +1,6 @@
 package com.knoux.ai.ui.v2
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -34,6 +35,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -45,6 +47,8 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
@@ -102,55 +106,69 @@ private val RefPanelFill = Color(0xFF101243)
 internal val RefGold = Color(0xFFFFC857)
 internal val RefGoldBright = Color(0xFFFFE9A8)
 
-/** One service card in the approved 2×7 RTL grid. */
-private data class RefCard(
+/**
+ * One service tile in the approved RTL grid.
+ *
+ * Recovered from the original donor build installed on the itel
+ * (com.knoux.ai.debug · 1.0.0-debug). The artwork is the ORIGINAL donor
+ * icon set — every raster below is byte-identical to the extracted donor
+ * APK — and every route points at the modern, real service screen.
+ *
+ * [goldEdge] marks the ecosystem row (Google / Microsoft / cloud / backup /
+ * developer): those tiles are integrations, and the gold edge keeps them
+ * visually distinct from the core device services.
+ */
+private data class RefTile(
     val title: String,
-    val subtitle: String,
     val route: String,
+    @DrawableRes val art: Int,
     val accent: Color,
-    val accent2: Color,
-    val art: Int? = null,
     val glyph: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    val mark: RefMark = RefMark.NONE,
     val goldEdge: Boolean = false,
-    val latin: Boolean = false,
 )
 
-private enum class RefMark { NONE, MICROSOFT }
+/** Row 1 — right → left, exactly as the donor artboard reads. */
+private val refTileRowOne = listOf(
+    RefTile("الملفات المكررة", "duplicates", R.drawable.knoux_home_icon_duplicate, V2Cyan),
+    RefTile("بقايا التطبيقات", "residue", R.drawable.knoux_svc_residue, V2Pink),
+    RefTile("فحص الخصوصية", "privacy", R.drawable.knoux_home_icon_privacy, V2Violet),
+    RefTile("مدير التطبيقات", "appmanager", R.drawable.knoux_svc_apps, V2Cyan),
+    RefTile("توفير البطارية", "battery", R.drawable.knoux_home_icon_battery, V2Amber),
+)
 
-private val refCards: List<RefCard> = listOf(
-    // Row 1 — right then left, exactly as the reference.
-    // Icon art is lifted straight from the approved artboard (knoux_refcard_*):
-    // the exact broom/magnifier/3D glyphs the owner approved, alpha-cleaned.
-    RefCard("التنظيف الذكي", "تنظيف متقدم وآمن", "hub-smartclean", V2Pink, V2Violet, art = R.drawable.knoux_refcard_clean),
-    RefCard("الفحص العميق", "تحليل شامل وموثوق", "hub-deepscan", V2Cyan, V2Pink, art = R.drawable.knoux_refcard_deepscan),
-    // Row 2
-    RefCard("الملفات المكررة", "العثور على النسخ المكررة", "hub-duplicates", V2Blue, V2Violet, art = R.drawable.knoux_refcard_duplicates),
-    RefCard("بقايا التطبيقات", "إزالة الملفات المتبقية", "hub-residue", V2Violet, V2Pink, art = R.drawable.knoux_refcard_residue),
-    // Row 3
-    RefCard("تحليل التخزين", "استخدام المساحة بالتفصيل", "hub-storage", V2Cyan, V2Blue, art = R.drawable.knoux_refcard_storage),
-    RefCard("مدير التطبيقات", "إدارة وتحديث التطبيقات", "hub-appmanager", V2Violet, V2Blue, art = R.drawable.knoux_refcard_appmanager),
-    // Row 4
-    RefCard("الخصوصية", "حماية البيانات والهوية", "hub-privacy", V2Violet, V2Cyan, art = R.drawable.knoux_refcard_privacy),
-    RefCard("البطارية", "تحسين العمر والأداء", "hub-battery", V2Green, V2Cyan, art = R.drawable.knoux_refcard_battery),
-    // Row 5
-    RefCard("الذكاء الاصطناعي", "أدوات ذكية لتحسين الجهاز", "hub-ai", V2Violet, V2Cyan, art = R.drawable.knoux_refcard_ai),
-    RefCard("التقارير", "تقارير ذكية عن حالة الجهاز", "hub-reports", V2Violet, V2Pink, art = R.drawable.knoux_refcard_reports),
-    // Row 6 — gold-edged developer / cloud pair.
-    RefCard("استوديو المطور", "أدوات متقدمة للمطورين", "developer-studio", V2Violet, V2Cyan, art = R.drawable.knoux_refcard_developer, goldEdge = true),
-    RefCard("البريد والسحابة", "إدارة البريد والتخزين السحابي", "cloud-cleaner", V2Blue, V2Cyan, art = R.drawable.knoux_refcard_cloud, goldEdge = true),
-    // Row 7 — official ecosystem marks, gold edges.
-    RefCard("Google Center", "خدمات وتكامل Google", "google-storage", RefGold, V2Cyan, art = R.drawable.knoux_google_g, goldEdge = true, latin = true),
-    RefCard("Microsoft Center", "خدمات وتكامل Microsoft", "microsoft-storage", RefGold, V2Blue, mark = RefMark.MICROSOFT, goldEdge = true, latin = true),
+/** Row 2 — right → left, exactly as the donor artboard reads. */
+private val refTileRowTwo = listOf(
+    RefTile("التنظيف الذكي", "smartclean", R.drawable.knoux_home_icon_clean, V2Violet),
+    RefTile("تحليل التخزين", "storage", R.drawable.knoux_home_icon_storage, V2Cyan),
+    RefTile("الفحص العميق", "deepscan", R.drawable.knoux_svc_deepscan, V2Pink),
+    RefTile("التقارير الذكية", "reports", 0, V2Violet, Icons.Rounded.BarChart),
+    RefTile("تحسين الذكاء", "ai", R.drawable.knoux_home_icon_ai, V2Cyan),
+)
+
+/**
+ * Row 3 — the ecosystem row.
+ *
+ * Home is the front door of the whole app: every service section must be
+ * reachable from it, including Google, Microsoft, the cloud/mail tools, the
+ * backup centre and the developer studio.
+ */
+private val refTileRowThree = listOf(
+    RefTile("مركز Google", "google-storage", R.drawable.knoux_google_g, RefGold, goldEdge = true),
+    RefTile("مركز Microsoft", "microsoft-storage", R.drawable.knoux_microsoft_mark, RefGold, goldEdge = true),
+    RefTile("البريد والسحابة", "cloud-cleaner", R.drawable.knoux_refcard_cloud, V2Cyan, goldEdge = true),
+    RefTile("النسخ الاحتياطي", "backup-restore", 0, V2Green, Icons.Rounded.SettingsBackupRestore, goldEdge = true),
+    RefTile("استوديو المطور", "developer-studio", R.drawable.knoux_refcard_developer, V2Violet, goldEdge = true),
 )
 
 @Composable
-fun V2HomeScreen(
+internal fun V2HomeScreen(
     onNavigate: (String) -> Unit,
     onMenu: () -> Unit,
     onPro: () -> Unit,
     onProfile: () -> Unit,
     onNotifications: () -> Unit,
+    deepScanState: DeepScanUiState,
+    onDeepScan: () -> Unit,
 ) {
     val facts = rememberDeviceFacts()
     // The approved Home is night-lit cosmic art: like splash/auth it keeps
@@ -165,10 +183,8 @@ fun V2HomeScreen(
     ) {
     Box(Modifier.fillMaxSize()) {
         RefHomeBackground()
-        // Official stag, free-floating upper right. Both the approved art and
-        // the official asset face LEFT (toward the panel) — no mirroring.
-        // knoux_stag_home.png is the alpha-tight crop of the official asset
-        // (959×1203); reference bbox ≈ 241×410px → ~105×179dp at 411dp width.
+        // Official stag, free-floating upper right — the recovered donor
+        // artwork (knoux_stag_home.png), not a generic illustration.
         val motion = rememberMotionEnabled()
         val breath = rememberInfiniteTransition(label = "refStag")
         val stagFloat by breath.animateFloat(
@@ -178,15 +194,16 @@ fun V2HomeScreen(
             label = "stagFloat",
         )
         Image(
-            // Tight-cropped official stag (knoux_stag_home.png derived from
-            // knoux_stag_official.png, alpha bbox only — art unchanged).
             painter = painterResource(R.drawable.knoux_stag_home),
             contentDescription = null,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .offset(x = (-2).dp, y = 52.dp)
-                .size(width = 124.dp, height = 156.dp)
+                // Recovered donor placement: the stag owns the RIGHT third and
+                // its antlers rise into the header band, but the head never
+                // reaches the centred wordmark — the title stays readable.
+                .offset(x = 4.dp, y = 44.dp)
+                .size(width = 152.dp, height = 190.dp)
                 .graphicsLayer {
                     // Official asset already faces left (toward the panel),
                     // exactly like the approved art — no mirroring.
@@ -196,19 +213,19 @@ fun V2HomeScreen(
         )
         // Grounded stag: a faceted low-poly rocky outcrop drawn OVER the hoof
         // tips so the stag stands ON believable terrain (owner: «كأنه واقف بين
-        // أرض»). Hoof line ≈ status inset (~26dp) + 52dp offset + 156dp ≈ 234dp;
-        // the lit ridge meets it ~228dp so only the hoof tips tuck behind.
+        // أرض»). Hoof line ≈ status inset (~26dp) + 44dp offset + 190dp ≈ 260dp;
+        // the lit ridge meets it ~255dp so only the hoof tips tuck behind.
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val ridge = 228.dp.toPx()
+            val ridge = 272.dp.toPx()
             // cyan ground glow pooling beneath the outcrop
             drawCircle(
                 Brush.radialGradient(listOf(V2Cyan.withAlpha(.22f), Color(0xFF7A2DFF).withAlpha(.14f), Color.Transparent), center = Offset(w * .82f, ridge + 14.dp.toPx()), radius = w * .40f),
                 radius = w * .40f, center = Offset(w * .82f, ridge + 14.dp.toPx()),
             )
             // Jagged top ridge (left→right). Peaks sit just under the hooves.
-            val top = listOf(.50f to 240f, .58f to 229f, .66f to 235f, .74f to 225f, .82f to 231f, .90f to 223f, 1f to 229f)
+            val top = listOf(.50f to 262f, .58f to 251f, .66f to 257f, .74f to 247f, .82f to 253f, .90f to 245f, 1f to 251f)
             fun ridgePath() = Path().apply {
                 moveTo(w * top[0].first, top[0].second.dp.toPx())
                 top.drop(1).forEach { (px, dy) -> lineTo(w * px, dy.dp.toPx()) }
@@ -228,10 +245,10 @@ fun V2HomeScreen(
             drawPath(plane, Brush.verticalGradient(listOf(Color(0xFF4A2590), Color(0xFF2A1157)), startY = ridge - 4.dp.toPx(), endY = ridge + 14.dp.toPx()))
             // Low-poly facet seams on the front face for a believable rock.
             val seams = listOf(
-                listOf(.58f to 229f, .62f to 268f),
-                listOf(.74f to 225f, .70f to 272f),
-                listOf(.82f to 231f, .86f to 270f),
-                listOf(.90f to 223f, .94f to 266f),
+                listOf(.58f to 251f, .62f to 292f),
+                listOf(.74f to 247f, .70f to 296f),
+                listOf(.82f to 253f, .86f to 294f),
+                listOf(.90f to 245f, .94f to 290f),
             )
             seams.forEach { seg ->
                 val p = Path().apply {
@@ -251,30 +268,27 @@ fun V2HomeScreen(
         }
         LazyColumn(
             Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp),
         ) {
             item { RefHomeHeader(onMenu, onProfile, onNotifications, onPro) }
             item { RefHomeIdentity() }
-            item { Spacer(Modifier.height(2.dp)) }
+            item { Spacer(Modifier.height(4.dp)) }
             item {
-                // Reference: the glass panel spans ~67% of the artboard width
-                // from the left edge; the stag owns the right third.
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                    RefMetricsPanel(facts, Modifier.fillMaxWidth(.72f))
-                }
+                // Recovered donor composition: the health glass panel spans the
+                // FULL width and the stag owns the right third behind it.
+                RefMetricsPanel(facts, Modifier.fillMaxWidth())
             }
-            // The orb's upper rings overlap the panel's lower edge in the
-            // approved art — pull it up instead of leaving a clean gap. The
-            // orb+grid+banner share one item so negative offsets compose as
-            // real layout overlap instead of leaving phantom gaps.
             item {
-                Column {
-                    RefHomeOrb(onStart = { onNavigate("hub-deepscan") }, Modifier.offset(y = (-10).dp))
-                    RefServiceGrid(onNavigate, Modifier.offset(y = (-30).dp))
-                    Spacer(Modifier.height(6.dp))
-                    RefProBanner(onPro, Modifier.offset(y = (-30).dp))
-                }
+                RefHomeScanStage(
+                    state = deepScanState,
+                    onScan = onDeepScan,
+                    onInsights = { onNavigate("ai") },
+                    onProtection = { onNavigate("privacy") },
+                )
             }
+            item { RefServiceGrid(onNavigate) }
+            item { Spacer(Modifier.height(8.dp)) }
+            item { RefProBanner(onPro) }
         }
     }
     }
@@ -484,55 +498,51 @@ private fun RefHomeHeader(
 
 @Composable
 private fun RefHomeIdentity() {
-    Column(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RefLaurel(mirror = false, w = 21.dp, h = 36.dp)
-            Spacer(Modifier.width(9.dp))
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalKnouxOnDark provides true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "KNOUX AI",
-                        style = androidx.compose.ui.text.TextStyle(
-                            brush = Brush.verticalGradient(
-                                listOf(Color.White, Color(0xFFE6E0F5), Color(0xFFB9ACD8)),
-                            ),
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Black,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                            letterSpacing = 1.2.sp,
+    // Recovered donor hero: one large metallic "KNOUX AI" wordmark with the
+    // gold "Pro" word beside it, then a single Arabic capability line.
+    Column(
+        Modifier.fillMaxWidth().padding(top = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Ltr,
+            LocalKnouxOnDark provides true,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "KNOUX AI",
+                    style = androidx.compose.ui.text.TextStyle(
+                        brush = Brush.verticalGradient(
+                            listOf(Color.White, Color(0xFFE6E0F5), Color(0xFFB9ACD8)),
                         ),
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        "PRO",
-                        style = androidx.compose.ui.text.TextStyle(
-                            brush = Brush.verticalGradient(listOf(RefGoldBright, RefGold, Color(0xFFD99A2B))),
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Black,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        ),
-                        maxLines = 1,
-                    )
-                }
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        letterSpacing = .8.sp,
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    "Pro",
+                    style = androidx.compose.ui.text.TextStyle(
+                        brush = Brush.verticalGradient(listOf(RefGoldBright, RefGold, Color(0xFFD99A2B))),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                    ),
+                    maxLines = 1,
+                )
             }
-            Spacer(Modifier.width(9.dp))
-            RefLaurel(mirror = true, w = 21.dp, h = 36.dp)
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         CompositionLocalProvider(LocalKnouxOnDark provides true) {
-            Text(
-                "إدارة ذكية وشاملة لجهازك",
-                style = androidx.compose.ui.text.TextStyle(
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    textDirection = androidx.compose.ui.text.style.TextDirection.Rtl,
-                ),
+            KText(
+                "تنظيف ذكي · فحص أعمق · حماية أوضح",
+                size = 11.sp,
+                color = V2Soft,
                 maxLines = 1,
             )
-            Spacer(Modifier.height(2.dp))
-            KText("تنظيف · فحص · تحليل · حماية · تسريع", size = 10.sp, color = V2Soft, maxLines = 1)
         }
     }
 }
@@ -572,14 +582,15 @@ private fun RefMetricsPanel(facts: DeviceFacts, modifier: Modifier = Modifier) {
     val ram = facts.ram
     val storage = facts.storage
     val battery = facts.battery
-    val live = facts.computedAt > 0L
-    // Reference: 168px panel on 941px artboard ≈ 73dp; heightIn lets larger
-    // font scales grow the panel instead of clipping the metric rows.
+    // Only a measured snapshot may claim a health score. The donor shipped a
+    // hardcoded 92%; here the ring shows the real DeviceFacts estimate and
+    // stays empty (—) until this device actually reported.
+    val live = facts.isLive
     Box(
         modifier
-            .heightIn(min = 70.dp)
+            .heightIn(min = 108.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(RefPanelFill.withAlpha(.92f), Color(0xFF0A0C33).withAlpha(.88f))))
+            .background(Brush.verticalGradient(listOf(RefPanelFill.withAlpha(.94f), Color(0xFF0A0C33).withAlpha(.92f))))
             .border(
                 1.4.dp,
                 Brush.linearGradient(listOf(Color(0xFF3D55E0), V2Violet.withAlpha(.8f), V2Cyan.withAlpha(.7f), Color(0xFF3D55E0))),
@@ -587,24 +598,31 @@ private fun RefMetricsPanel(facts: DeviceFacts, modifier: Modifier = Modifier) {
             )
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Reference: gauge on the LEFT, metric rows on the RIGHT.
+            // Recovered donor anatomy: the health ring sits on the LEFT and
+            // the three live metric rows fill the RIGHT two thirds.
             RefHealthGauge(
                 percent = if (live) facts.healthEstimate else 0,
-                modifier = Modifier.size(62.dp),
+                modifier = Modifier.size(94.dp),
             )
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.width(1.dp).height(56.dp).background(Brush.verticalGradient(listOf(Color.Transparent, V2Cyan.withAlpha(.45f), Color.Transparent))))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.width(1.dp).height(76.dp)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, V2Cyan.withAlpha(.45f), Color.Transparent)))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 RefMetricRow(
                     icon = Icons.Rounded.Storage,
                     tint = V2Cyan,
                     label = "التخزين",
-                    // Reference order: used / total (72.4 GB / 256 GB).
-                    value = if (live) "${formatBytes(storage.usedBytes)} / ${formatBytes(storage.totalBytes)}" else "جاري القراءة",
+                    value = if (storage.isMeasured) {
+                        "${formatBytes(storage.usedBytes)} / ${formatBytes(storage.totalBytes)}"
+                    } else {
+                        "جاري القراءة"
+                    },
                     progress = storage.usedFraction,
                     bar = listOf(V2Cyan, V2Blue),
                 )
@@ -612,7 +630,11 @@ private fun RefMetricsPanel(facts: DeviceFacts, modifier: Modifier = Modifier) {
                     icon = Icons.Rounded.Memory,
                     tint = V2Violet,
                     label = "الذاكرة",
-                    value = if (ram.totalBytes > 0L) "${formatBytes(ram.usedBytes)} / ${formatBytes(ram.totalBytes)}" else "غير متاح",
+                    value = if (ram.totalBytes > 0L) {
+                        "${formatBytes(ram.usedBytes)} / ${formatBytes(ram.totalBytes)}"
+                    } else {
+                        "غير متاح"
+                    },
                     progress = ram.usedFraction,
                     bar = listOf(V2Violet, V2Cyan),
                 )
@@ -638,34 +660,42 @@ private fun RefMetricRow(
     progress: Float,
     bar: List<Color>,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // Reference rows (panel crop): icon LEFT, label next, value far RIGHT,
-        // gradient bar underneath spanning the row.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            // Reference: icon sits in a small glowing rounded chip.
+    // Donor anatomy is RTL: the status chip sits on the RIGHT of the row and
+    // the measured value is pinned to the LEFT edge.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(19.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(tint.withAlpha(.16f))
-                    .border(.8.dp, tint.withAlpha(.45f), RoundedCornerShape(6.dp)),
+                    .border(.8.dp, tint.withAlpha(.45f), RoundedCornerShape(8.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(12.dp))
+                Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
             }
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    // Reference: Arabic label sits just right of the icon;
-                    // the numeric value is pinned to the far right edge.
                     KText(label, size = 10.sp, weight = FontWeight.Bold, color = Color.White, maxLines = 1)
                     Spacer(Modifier.weight(1f))
-                    KText(value, size = 9.sp, weight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    KText(
+                        value,
+                        size = 9.5.sp,
+                        weight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.height(2.dp))
-                Box(Modifier.fillMaxWidth().height(3.5.dp).clip(RoundedCornerShape(50)).background(Color.White.withAlpha(.10f))) {
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50))
+                        .background(Color.White.withAlpha(.10f))
+                ) {
                     Box(
-                        Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.5.dp).clip(RoundedCornerShape(50))
+                        Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp)
+                            .clip(RoundedCornerShape(50))
                             .background(Brush.horizontalGradient(bar))
                     )
                 }
@@ -707,21 +737,96 @@ private fun RefHealthGauge(percent: Int, modifier: Modifier = Modifier) {
         }
         CompositionLocalProvider(LocalKnouxOnDark provides true) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                KText(if (percent > 0) "$percent%" else "—", size = 16.sp, weight = FontWeight.Black, color = Color.White, maxLines = 1)
-                KText("صحة الجهاز", size = 7.sp, color = V2Soft, maxLines = 1)
+                KText(if (percent > 0) "$percent%" else "—", size = 21.sp, weight = FontWeight.Black, color = Color.White, maxLines = 1)
+                KText("صحة الجهاز", size = 7.5.sp, color = V2Soft, maxLines = 1)
                 Spacer(Modifier.height(1.dp))
-                Icon(Icons.Rounded.Verified, null, tint = RefGold, modifier = Modifier.size(9.dp))
+                Icon(Icons.Rounded.Verified, null, tint = RefGold, modifier = Modifier.size(10.dp))
             }
         }
     }
 }
 
 /* ------------------------------------------------------------------ *
- * Central orb — house glyph, الرئيسية, gold CTA, orbit base
+ * Central scan stage — recovered donor composition:
+ *   • the luminous K orb in the middle,
+ *   • "Smart Insights" on the LEFT and "Real Protection" on the RIGHT,
+ *   • a status chip that mirrors the REAL DeepScanViewModel state.
  * ------------------------------------------------------------------ */
 
 @Composable
-private fun RefHomeOrb(onStart: () -> Unit, modifier: Modifier = Modifier) {
+private fun RefHomeScanStage(
+    state: DeepScanUiState,
+    onScan: () -> Unit,
+    onInsights: () -> Unit,
+    onProtection: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(206.dp)
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(V2Violet.copy(alpha = .30f), V2Cyan.copy(alpha = .08f), Color.Transparent),
+                    center = Offset(size.width * .5f, size.height * .52f),
+                    radius = size.width * .44f,
+                ),
+                radius = size.width * .44f,
+                center = Offset(size.width * .5f, size.height * .52f),
+            )
+        }
+        RefSideActionCard(
+            title = "ذكاء ذكي",
+            subtitle = "+ AI Insights",
+            icon = Icons.Rounded.AutoAwesome,
+            accent = RefGold,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = 2.dp, y = 20.dp),
+            onClick = onInsights,
+        )
+        RefSideActionCard(
+            title = "حماية واضحة",
+            subtitle = "Real Protection",
+            icon = Icons.Rounded.Shield,
+            accent = RefGold,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .offset(x = (-2).dp, y = 20.dp),
+            onClick = onProtection,
+        )
+        RefScanOrb(
+            state = state,
+            onStart = onScan,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = 2.dp),
+        )
+    }
+}
+
+/**
+ * The recovered donor status chip.
+ *
+ * The donor shipped a hardcoded "جاهز 72%" — a fabricated number. Here the
+ * chip mirrors the real DeepScanUiState instead: what the engine is actually
+ * doing right now, and nothing else.
+ */
+private fun RefScanStatusChip(state: DeepScanUiState): Pair<String, Color> = when (state) {
+    is DeepScanUiState.Idle -> "جاهز للفحص" to V2Cyan
+    is DeepScanUiState.Running -> "جارٍ الفحص · ${state.completed} من 6" to V2Cyan
+    is DeepScanUiState.Completed -> "اكتمل الفحص" to V2Green
+    is DeepScanUiState.Cancelled -> "تم الإلغاء" to V2Amber
+    is DeepScanUiState.Failed -> "تعذّر الفحص" to V2Red
+}
+
+@Composable
+private fun RefScanOrb(
+    state: DeepScanUiState,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val motion = rememberMotionEnabled()
     val transition = rememberInfiniteTransition(label = "refOrb")
     val spin by transition.animateFloat(
@@ -736,72 +841,24 @@ private fun RefHomeOrb(onStart: () -> Unit, modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "orbPulse",
     )
-    // Reference orb: 304px diameter on a 941px artboard → ~133dp at 411dp
-    // width. Rings + orbit base extend ~45dp below the sphere.
-    Box(modifier.fillMaxWidth().height(178.dp), contentAlignment = Alignment.TopCenter) {
+    val running = state.isRunning()
+    val (chipText, chipColor) = RefScanStatusChip(state)
+    Box(modifier.size(176.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val cx = size.width * .5f
-            val orbR = 66.dp.toPx()
-            val orbCy = orbR + 2.dp.toPx()
-            // Orbit base: luminous pooled disc + concentric ellipses (reference).
-            val baseCy = size.height * .90f
-            drawOval(
-                Brush.radialGradient(
-                    listOf(V2Cyan.withAlpha(.34f), V2Violet.withAlpha(.26f), Color.Transparent),
-                    center = Offset(cx, baseCy),
-                    radius = size.width * .44f,
-                ),
-                topLeft = Offset(cx - size.width * .44f, baseCy - 17.dp.toPx()),
-                size = Size(size.width * .88f, 34.dp.toPx()),
-            )
-            for (i in 0 until 5) {
-                drawOval(
-                    brush = Brush.sweepGradient(
-                        listOf(Color.Transparent, V2Cyan, V2Violet, RefGold, V2Pink, Color.Transparent),
-                        center = Offset(cx, baseCy),
-                    ),
-                    topLeft = Offset(cx - size.width * (.28f + i * .045f), baseCy - (6 + i * 4).dp.toPx()),
-                    size = Size(size.width * (.56f + i * .09f), (12 + i * 8).dp.toPx()),
-                    style = Stroke((2.0f - i * .32f).dp.toPx()),
-                    alpha = .9f - i * .13f,
-                )
-            }
-            // Tilted orbit lines sweeping behind the sphere (reference detail).
-            for (i in 0 until 2) {
-                drawOval(
-                    brush = Brush.sweepGradient(
-                        listOf(Color.Transparent, V2Cyan.withAlpha(.5f), Color.Transparent, V2Violet.withAlpha(.45f), Color.Transparent),
-                        center = Offset(cx, orbCy + orbR * .45f),
-                    ),
-                    topLeft = Offset(cx - orbR * (1.75f + i * .35f), orbCy + orbR * .45f - orbR * (.62f + i * .16f)),
-                    size = Size(orbR * (3.5f + i * .7f), orbR * (1.24f + i * .32f)),
-                    style = Stroke(.9.dp.toPx()),
-                    alpha = .55f - i * .2f,
-                )
-            }
-            // Flanking gold sparks on thin arcs (reference detail).
-            for (side in listOf(-1f, 1f)) {
-                val sx = cx + side * size.width * .335f
-                val sy = orbCy + orbR * .28f
-                drawCircle(RefGold, radius = 2.4.dp.toPx(), center = Offset(sx, sy))
-                drawCircle(RefGold.withAlpha(.35f), radius = 5.dp.toPx(), center = Offset(sx, sy))
-                drawArc(
-                    Brush.sweepGradient(listOf(Color.Transparent, RefGold.withAlpha(.6f), Color.Transparent), Offset(sx, sy)),
-                    startAngle = if (side < 0) 120f else -60f,
-                    sweepAngle = 120f,
-                    useCenter = false,
-                    style = Stroke(.9.dp.toPx()),
-                    topLeft = Offset(sx - 26.dp.toPx(), sy - 26.dp.toPx()),
-                    size = Size(52.dp.toPx(), 52.dp.toPx()),
-                )
-            }
+            val orbR = 78.dp.toPx()
+            val orbCy = size.height * .46f
             // Outer halo — strong luminous bloom like the approved art.
             drawCircle(
-                Brush.radialGradient(listOf(V2Violet.withAlpha(.5f * pulse), V2Cyan.withAlpha(.24f), Color.Transparent), center = Offset(cx, orbCy), radius = orbR * 1.6f),
-                radius = orbR * 1.6f, center = Offset(cx, orbCy),
+                Brush.radialGradient(
+                    listOf(V2Violet.withAlpha(.5f * pulse), V2Cyan.withAlpha(.24f), Color.Transparent),
+                    center = Offset(cx, orbCy),
+                    radius = orbR * 1.6f,
+                ),
+                radius = orbR * 1.6f,
+                center = Offset(cx, orbCy),
             )
             // Multi-ring neon rim: white-hot outer edge, violet→cyan→gold sweep.
-            // center MUST match the core (orbCy), not the Canvas midpoint.
             for (i in 0 until 4) {
                 drawCircle(
                     brush = Brush.sweepGradient(
@@ -814,203 +871,237 @@ private fun RefHomeOrb(onStart: () -> Unit, modifier: Modifier = Modifier) {
                     alpha = 1f - i * .18f,
                 )
             }
-            // Rotating specular arc.
+            // Rotating specular arc — the ring spins faster while a scan runs.
             drawArc(
                 Brush.sweepGradient(listOf(Color.Transparent, Color.White.withAlpha(.95f), Color.Transparent), Offset(cx, orbCy)),
                 startAngle = spin,
-                sweepAngle = 70f,
+                sweepAngle = if (running) 110f else 70f,
                 useCenter = false,
                 style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round),
-                topLeft = Offset(cx - orbR, orbCy - orbR),
-                size = Size(orbR * 2, orbR * 2),
+                alpha = if (running) 1f else .8f,
             )
             // Dark glass core.
             drawCircle(
                 Brush.radialGradient(listOf(Color(0xFF1C1240), Color(0xFF0B0724), Color(0xFF060414)), center = Offset(cx, orbCy), radius = orbR * .88f),
-                radius = orbR * .88f, center = Offset(cx, orbCy),
+                radius = orbR * .88f,
+                center = Offset(cx, orbCy),
             )
         }
-        // Interactive core: house + title + gold CTA, all one real button.
+        // The interactive core: the official K mark + the real scan state.
         Column(
             Modifier
-                .padding(top = 6.dp)
-                .size(124.dp)
-                .semantics { contentDescription = "الرئيسية — ابدأ الإدارة الذكية" }
-                .clickable(onClickLabel = "ابدأ الإدارة الذكية", onClick = onStart),
+                .size(132.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(Color(0xFF25115C), Color(0xFF0F082B))))
+                .border(1.dp, V2Cyan.copy(alpha = .40f), CircleShape)
+                .semantics { contentDescription = "فحص ذكي شامل — $chipText" }
+                .clickable(
+                    onClickLabel = if (running) "فتح الفحص العميق" else "بدء الفحص العميق",
+                    onClick = onStart,
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             CompositionLocalProvider(LocalKnouxOnDark provides true) {
-                RefHouseOutline(modifier = Modifier.size(44.dp))
-                Spacer(Modifier.height(2.dp))
-                KText("الرئيسية", size = 16.sp, weight = FontWeight.Black, color = Color.White, maxLines = 1)
+                Image(
+                    painter = painterResource(R.drawable.knoux_symbol_alpha),
+                    contentDescription = "KNOUX AI",
+                    modifier = Modifier.size(45.dp),
+                )
+                Spacer(Modifier.height(3.dp))
+                KText("فحص ذكي شامل", size = 12.5.sp, weight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                KText("Deep Scan", size = 8.5.sp, color = V2Soft, maxLines = 1)
                 Spacer(Modifier.height(4.dp))
-                Row(
+                Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF8A5A12), RefGold, Color(0xFF8A5A12))))
-                        .border(1.dp, RefGoldBright.withAlpha(.9f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .background(Brush.horizontalGradient(listOf(V2Pink.copy(alpha = .20f), V2Cyan.copy(alpha = .20f))))
+                        .border(1.dp, chipColor.copy(alpha = .34f), RoundedCornerShape(50))
+                        .padding(horizontal = 9.dp, vertical = 2.dp)
                 ) {
-                    // Reference: chevron › sits at the RIGHT end of the pill,
-                    // text to its left — pin LTR so RTL locale can't flip it.
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        KText("ابدأ الإدارة الذكية", size = 10.sp, weight = FontWeight.Black, color = Color(0xFF241503), maxLines = 1)
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFF241503), modifier = Modifier.size(13.dp))
-                    }
+                    KText(chipText, size = 7.5.sp, color = chipColor, maxLines = 1)
                 }
             }
         }
     }
 }
 
-/** Reference house glyph: pure pink outline (roof + body + door), no fill. */
 @Composable
-private fun RefHouseOutline(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = 2.6.dp.toPx()
-        val pink = V2Pink
-        // Soft bloom behind the glyph.
-        drawCircle(
-            Brush.radialGradient(listOf(pink.withAlpha(.22f), Color.Transparent), center = Offset(w * .5f, h * .5f), radius = w * .7f),
-            radius = w * .7f, center = Offset(w * .5f, h * .5f),
-        )
-        val roof = Path().apply {
-            moveTo(w * .06f, h * .46f)
-            lineTo(w * .5f, h * .06f)
-            lineTo(w * .94f, h * .46f)
+private fun RefSideActionCard(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    V2GlassCard(
+        modifier = modifier
+            .width(104.dp)
+            .height(74.dp)
+            .semantics { contentDescription = "$title، $subtitle" }
+            .clickable(onClickLabel = title, onClick = onClick),
+        padding = 8.dp,
+        radius = 16.dp,
+        glow = accent,
+        borderAlpha = .52f,
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.height(3.dp))
+            KText(title, size = 10.5.sp, weight = FontWeight.Bold, color = Color.White, maxLines = 1)
+            KText(subtitle, size = 7.2.sp, color = V2Soft, maxLines = 1)
         }
-        drawPath(roof, pink, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val body = Path().apply {
-            moveTo(w * .16f, h * .40f)
-            lineTo(w * .16f, h * .92f)
-            lineTo(w * .84f, h * .92f)
-            lineTo(w * .84f, h * .40f)
-        }
-        drawPath(body, pink, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val door = Path().apply {
-            moveTo(w * .40f, h * .92f)
-            lineTo(w * .40f, h * .62f)
-            lineTo(w * .60f, h * .62f)
-            lineTo(w * .60f, h * .92f)
-        }
-        drawPath(door, pink, style = Stroke(stroke * .85f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 /* ------------------------------------------------------------------ *
- * Service grid — exactly 14 cards, 2 columns × 7 RTL rows
+ * Service grid — the recovered donor grid plus the ecosystem row:
+ * fifteen premium tiles in three rows of five, in the donor's right→left
+ * order, each opening a real service.
  * ------------------------------------------------------------------ */
 
 @Composable
 private fun RefServiceGrid(onNavigate: (String) -> Unit, modifier: Modifier = Modifier) {
-    // Absolute artboard order: index 0 = right column, index 1 = left column.
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        // Larger cards at 64dp → slightly wider row pitch so they breathe.
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            refCards.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // row[0] is the RIGHT card in the reference; place it last
-                    // in LTR so it lands on the right edge.
-                    listOf(row[1], row[0]).forEach { card ->
-                        RefServiceCard(card, Modifier.weight(1f)) { onNavigate(card.route) }
-                    }
-                }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        RefTileRow(refTileRowOne, onNavigate)
+        RefTileRow(refTileRowTwo, onNavigate)
+        // The ecosystem row is labelled so the eye reads a hierarchy:
+        // core device services first, integrations and power tools second.
+        RefSectionLabel("تكاملات ومركز المطور")
+        RefTileRow(refTileRowThree, onNavigate)
+    }
+}
+
+/** A small, quiet section rule — gold hairline plus a real label. */
+@Composable
+private fun RefSectionLabel(title: String) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 14.dp, height = 2.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(RefGold.copy(alpha = .70f)),
+        )
+        Spacer(Modifier.width(7.dp))
+        KText(
+            title,
+            size = 10.sp,
+            weight = FontWeight.Bold,
+            color = RefGold.copy(alpha = .92f),
+            maxLines = 1,
+        )
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun RefTileRow(tiles: List<RefTile>, onNavigate: (String) -> Unit) {
+    // RTL row: the first tile of the donor order lands on the RIGHT edge.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tiles.forEach { tile ->
+                RefServiceTile(tile, Modifier.weight(1f)) { onNavigate(tile.route) }
             }
         }
     }
 }
 
 @Composable
-private fun RefServiceCard(card: RefCard, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun RefServiceTile(tile: RefTile, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(22.dp)
-    val edge = if (card.goldEdge) listOf(RefGoldBright, RefGold, Color(0xFFB87A1E)) else listOf(card.accent, card.accent2, card.accent)
-    // Larger cards: 64dp height, 44dp icons, stronger touch targets.
-    Box(
+    val shape = RoundedCornerShape(15.dp)
+    val edge = if (tile.goldEdge) RefGold else tile.accent
+    // The ecosystem row wears a gold hairline so an integration never reads
+    // like a core device service.
+    val borderModifier = if (tile.goldEdge) {
+        Modifier.border(
+            1.2.dp,
+            Brush.linearGradient(listOf(RefGold.copy(alpha = .72f), edge.copy(alpha = .40f))),
+            shape,
+        )
+    } else {
+        Modifier.border(1.dp, edge.copy(alpha = .40f), shape)
+    }
+    Column(
         modifier
-            .height(64.dp)
+            .height(94.dp)
             .scale(if (pressed) .97f else 1f)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(RefCardFillTop.withAlpha(.92f), RefCardFillBottom.withAlpha(.94f))))
-            .drawBehind {
-                // Subtle top sheen only — no accent circle (orb is the only circle).
-                drawLine(
-                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.withAlpha(.30f), Color.Transparent)),
-                    start = Offset(size.width * .10f, .8.dp.toPx()),
-                    end = Offset(size.width * .90f, .8.dp.toPx()),
-                    strokeWidth = .8.dp.toPx(),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF25124F).copy(alpha = .92f),
+                        Color(0xFF0C0724).copy(alpha = .97f),
+                    )
                 )
-            }
-            .border(1.3.dp, Brush.linearGradient(edge.map { it.withAlpha(if (pressed) 1f else .8f) }), shape)
-            .semantics { contentDescription = "${card.title}، ${card.subtitle}" }
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = card.title, onClick = onClick),
-    ) {
-        // No divider between text and icon — cleaner anatomy, larger touch area.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RefCardText(card, Modifier.weight(1f), alignEnd = !card.latin)
-                RefCardIcon(card)
-            }
-        }
-    }
-}
-
-/** Stronger typography: 15sp title / 11sp subtitle for readability. */
-@Composable
-private fun RefCardText(card: RefCard, modifier: Modifier = Modifier, alignEnd: Boolean = false) {
-    Column(modifier, horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
-        CompositionLocalProvider(LocalKnouxOnDark provides true) {
-            if (card.latin) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    KText(card.title, size = 15.sp, weight = FontWeight.Black, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, align = if (alignEnd) TextAlign.End else TextAlign.Start)
-                }
-            } else {
-                KText(card.title, size = 15.sp, weight = FontWeight.Black, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, align = if (alignEnd) TextAlign.End else TextAlign.Start)
-            }
-            Spacer(Modifier.height(2.dp))
-            KText(card.subtitle, size = 10.sp, color = V2Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, align = if (alignEnd) TextAlign.End else TextAlign.Start)
-        }
-    }
-}
-
-/** Larger 44dp icon with no circle wash behind it. */
-@Composable
-private fun RefCardIcon(card: RefCard) {
-    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-        when {
-            card.mark == RefMark.MICROSOFT -> RefMicrosoftMark(Modifier.size(32.dp))
-            card.art != null -> Image(
-                painter = painterResource(card.art),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(.85f),
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             )
-            card.glyph != null -> {
-                Icon(card.glyph, null, tint = card.accent, modifier = Modifier.size(30.dp))
-            }
+            .then(borderModifier)
+            .semantics { contentDescription = tile.title }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = tile.title,
+                onClick = onClick,
+            )
+            .padding(horizontal = 3.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (tile.glyph != null) {
+            RefTileGlyph(tile.glyph, tile.accent, 46.dp)
+        } else {
+            V2RasterTile(image = tile.art, size = 48.dp, accent = tile.accent)
         }
+        Spacer(Modifier.height(2.dp))
+        KText(
+            tile.title,
+            size = 8.2.sp,
+            weight = FontWeight.SemiBold,
+            color = Color.White,
+            lineHeight = 10.5.sp,
+            align = TextAlign.Center,
+            maxLines = 2,
+        )
     }
 }
 
-/** Official Microsoft four-square mark, drawn with the brand colors. */
+/** Neon glyph cell for the one donor tile that shipped as a vector mark. */
 @Composable
-private fun RefMicrosoftMark(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val gap = size.width * .06f
-        val cell = (size.width - gap) / 2f
-        drawRect(Color(0xFFF25022), topLeft = Offset.Zero, size = Size(cell, cell))
-        drawRect(Color(0xFF7FBA00), topLeft = Offset(cell + gap, 0f), size = Size(cell, cell))
-        drawRect(Color(0xFF00A4EF), topLeft = Offset(0f, cell + gap), size = Size(cell, cell))
-        drawRect(Color(0xFFFFB900), topLeft = Offset(cell + gap, cell + gap), size = Size(cell, cell))
+private fun RefTileGlyph(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    size: androidx.compose.ui.unit.Dp,
+) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(accent.copy(alpha = .32f), Color.Transparent),
+                    radius = this.size.minDimension * .54f,
+                ),
+                radius = this.size.minDimension * .54f,
+            )
+            drawOval(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, accent.copy(alpha = .58f), Color.Transparent)
+                ),
+                topLeft = Offset(this.size.width * .13f, this.size.height * .92f),
+                size = Size(this.size.width * .74f, 2.dp.toPx()),
+            )
+        }
+        Icon(icon, null, tint = accent, modifier = Modifier.size(size * .54f))
     }
 }
 

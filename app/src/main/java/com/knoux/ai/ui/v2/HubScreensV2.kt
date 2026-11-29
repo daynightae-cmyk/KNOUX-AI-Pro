@@ -509,7 +509,7 @@ fun V2ReportsScreen(
                 status = if (live) "قراءة مباشرة" else "جاري القراءة…",
                 statusColor = if (live) V2Green else V2Amber,
                 metric = if (live) "${formatCount(sessionsCount)} جلسة في Room" else "—",
-                scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.reports, sceneModifier) },
+                scene = { modifier -> Box(modifier) },
                 ribbonSlots = listOf(
                     HeroRibbonSlot(
                         Icons.Rounded.History,
@@ -544,7 +544,7 @@ fun V2ReportsScreen(
                         label = if (live) "اضغط لإعادة قراءة التقارير" else "جاري القراءة…",
                         accent = V2Amber,
                         accent2 = V2Cyan,
-                        size = 118.dp,
+                        size = ServiceActionOrbSize,
                         onTap = { bump() },
                     )
                 },
@@ -957,7 +957,7 @@ fun V2SmartCleanScreen(onBack: () -> Unit, onOpenDeepScan: () -> Unit, onPro: ()
                 status = status,
                 statusColor = statusColor,
                 metric = metric,
-                scene = { modifier -> ServiceArtScene(ServiceSpecs.smartClean, modifier) },
+                scene = { modifier -> Box(modifier) },
                 showIdentityLine = false,
                 action = {
                     Column(

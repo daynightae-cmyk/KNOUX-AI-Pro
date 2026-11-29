@@ -75,7 +75,7 @@ class NavigationRegistrationSourceContractTest {
     }
 
     @Test
-    fun homeReferenceCardsAllNavigateToRegisteredRoutes() {
+    fun homeReferenceTilesAllNavigateToRegisteredRoutes() {
         val home = appContractFile("src/main/java/com/knoux/ai/ui/v2/HomeV2.kt").readText()
         val source = mainActivitySource()
         val constants = Regex("private const val (\\w+) = \"([^\"]+)\"")
@@ -93,23 +93,24 @@ class NavigationRegistrationSourceContractTest {
                     else -> emptyList()
                 }
             }.toSet()
-        // Every RefCard(...) declaration carries its destination as 3rd arg.
-        val cards = Regex("RefCard\\(\"[^\"]+\", \"[^\"]+\", \"([^\"]+)\"")
+        // Every RefTile(...) declaration carries its destination as the 2nd
+        // argument, and the row renderer navigates with onNavigate(tile.route).
+        val cards = Regex("RefTile\\(\"[^\"]+\", \"([^\"]+)\"")
             .findAll(home).map { it.groupValues[1] }.toList()
-        assertEquals("Approved Home must carry exactly 14 service cards", 14, cards.size)
+        // PHOENIX (29 Nov): the approved Home is the donor artboard — three
+        // rows of five tiles, right to left, with the ecosystem row (Google,
+        // Microsoft, cloud/mail, backup, developer studio) on the bottom.
+        assertEquals("Approved Home must carry exactly 15 service tiles", 15, cards.size)
         cards.forEach { route ->
-            assertTrue("Home card route not registered: $route", route in registered)
+            assertTrue("Home tile route not registered: $route", route in registered)
         }
-        // The approved RTL row order, right card first per row.
+        // The approved row order, right tile first per row.
         assertEquals(
             listOf(
-                "hub-smartclean", "hub-deepscan",
-                "hub-duplicates", "hub-residue",
-                "hub-storage", "hub-appmanager",
-                "hub-privacy", "hub-battery",
-                "hub-ai", "hub-reports",
-                "developer-studio", "cloud-cleaner",
+                "duplicates", "residue", "privacy", "appmanager", "battery",
+                "smartclean", "storage", "deepscan", "reports", "ai",
                 "google-storage", "microsoft-storage",
+                "cloud-cleaner", "backup-restore", "developer-studio",
             ),
             cards,
         )

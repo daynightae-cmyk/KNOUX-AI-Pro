@@ -980,7 +980,7 @@ fun V2ResidueScreen(onBack: () -> Unit, onReview: () -> Unit, onPro: () -> Unit)
                 status = if (live) "كاش KNOUX مقروء" else "جاري القراءة…",
                 statusColor = if (live) V2Green else V2Amber,
                 metric = if (live) "$cacheText · ${formatCount(facts.ownCacheFiles)} ملف" else "—",
-                scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.residue, sceneModifier) },
+                scene = { modifier -> Box(modifier) },
                 ribbonSlots = listOf(
                     HeroRibbonSlot(
                         Icons.Rounded.Layers,
@@ -1355,23 +1355,15 @@ fun V2PrivacyScreen(onBack: () -> Unit, onOpenDetail: () -> Unit, onPro: () -> U
         status = if (facts.computedAt > 0L) "PackageManager" else "جاري القراءة",
         statusColor = if (facts.computedAt > 0L) V2Green else V2Amber,
         metric = "/ إذن",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.privacy, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         ribbonSlots = listOf(
             HeroRibbonSlot(Icons.Rounded.Shield, declared.toString(), "إذن حساس", V2Pink),
             HeroRibbonSlot(Icons.Rounded.Apps, formatCount(facts.installedCount), "تطبيق مثبت", V2Cyan),
             HeroRibbonSlot(Icons.Rounded.Memory, formatBytes(facts.ownCacheBytes), "كاش KNOUX", V2Violet),
         ),
         action = {
-            V2BrightGoldButton(
-                "مراجعة الأذونات في الإعدادات",
-                onClick = { openAllAppSettings(context) },
-                icon = Icons.Rounded.Shield,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-            )
-        },
-        content = {
-            // The reference puts the stag on the opposite shoulder for privacy.
-            // Stag is rendered by FixedServiceScreen/ServiceHero; no duplicate header needed.
+            // THE ONE CIRCLE: the privacy read/restart control, at the top
+            // of the deck. The system hand-off below is work, not a control.
             KnouxRunOrbBlock(
                 progress = when {
                     refreshing -> null
@@ -1393,6 +1385,14 @@ fun V2PrivacyScreen(onBack: () -> Unit, onOpenDetail: () -> Unit, onPro: () -> U
                         bump()
                     }
                 },
+            )
+        },
+        content = {
+            V2BrightGoldButton(
+                "مراجعة الأذونات في الإعدادات",
+                onClick = { openAllAppSettings(context) },
+                icon = Icons.Rounded.Shield,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
             )
             PrivacyHeroCard(
                 score = score,

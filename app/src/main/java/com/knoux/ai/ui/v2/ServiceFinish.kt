@@ -569,7 +569,7 @@ fun ServiceBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(headerHeight),
-            scene = { sceneModifier -> ServiceArtScene(spec, sceneModifier) },
+            scene = { modifier -> Box(modifier) },
             showIdentityLine = showIdentityLine,
         )
     }

@@ -1,6 +1,7 @@
 package com.knoux.ai.ui.v2
 
 import android.app.Activity
+import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.IntentSender
@@ -71,6 +72,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.knoux.ai.database.AppDatabase
+import com.knoux.ai.database.KnouxRepository
 
 /* ------------------------------------------------------------------ *
  * Smart Clean - fifteen separately routed services
@@ -235,7 +238,13 @@ fun V2CleanToolScreen(route: String, onBack: () -> Unit, onPro: () -> Unit) {
     }
 
     // Cleaning workflow ViewModel for shared state across 15 routes
-    val workflowViewModel: CleaningWorkflowViewModel = viewModel()
+    val application = context.applicationContext as Application
+    val workflowDatabase = remember(application) { AppDatabase.getDatabase(application) }
+    val workflowRepository = remember(workflowDatabase) { KnouxRepository(workflowDatabase) }
+    val workflowViewModel: CleaningWorkflowViewModel = viewModel(
+        key = "cleaning-workflow",
+        initializer = { CleaningWorkflowViewModel(application, workflowRepository) },
+    )
     val workflowState = workflowViewModel.state
 
     // Launcher for MediaStore.createDeleteRequest system dialog

@@ -48,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 
 /* ------------------------------------------------------------------ *
  * Deep Scan — the vertical Batch 01 route.
@@ -59,10 +58,26 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * above the shell bottom bar.
  * ------------------------------------------------------------------ */
 
+/**
+ * Deep Scan — the vertical Batch 01 route.
+ *
+ * The owner layout is now the real page structure: the service cover with
+ * the stag, wordmark and sonar is fixed under the app top bar; the measured
+ * stages, results and history scroll under it; the primary action is pinned
+ * above the shell bottom bar.
+ *
+ * [controller] is the single, activity-scoped DeepScanViewModel: the Home
+ * orb and this screen observe the SAME engine state, so a scan started from
+ * Home is visible, cancellable and auditable here — no second engine.
+ */
 @Composable
-fun V2DeepScanScreen(onBack: () -> Unit, onOpenSummary: () -> Unit, onPro: () -> Unit) {
+internal fun V2DeepScanScreen(
+    onBack: () -> Unit,
+    onOpenSummary: () -> Unit,
+    onPro: () -> Unit,
+    controller: DeepScanViewModel,
+) {
     val context = LocalContext.current
-    val controller: DeepScanViewModel = viewModel()
     val state = controller.state
     val listState = rememberLazyListState()
     var history by remember { mutableStateOf(readScanHistory(context)) }
@@ -121,7 +136,9 @@ fun V2DeepScanScreen(onBack: () -> Unit, onOpenSummary: () -> Unit, onPro: () ->
                 status = status,
                 statusColor = statusColor,
                 metric = metric,
-                scene = { modifier -> DeepScanSonar(state, modifier) },
+                // The radar stage is gone: the deck carries ONE circle — the
+                // action orb at the top — and everything below is the real work.
+                scene = { modifier -> Box(modifier) },
                 listState = listState,
                 showIdentityLine = false,
                 action = {
@@ -141,7 +158,7 @@ fun V2DeepScanScreen(onBack: () -> Unit, onOpenSummary: () -> Unit, onPro: () ->
                         },
                         accent = V2Cyan,
                         accent2 = V2Violet,
-                        size = 118.dp,
+                        size = ServiceActionOrbSize,
                         onTap = {
                             if (state.isRunning()) {
                                 controller.cancel()
@@ -159,7 +176,7 @@ fun V2DeepScanScreen(onBack: () -> Unit, onOpenSummary: () -> Unit, onPro: () ->
                     is DeepScanUiState.Idle -> {
                         ScanReadyCard()
                         ScanModulesCard(completed = 0, active = null)
-                        if (permissionDenied && !mediaGranted) {
+                        if (!mediaGranted) {
                             V2GlassCard(
                                 Modifier.fillMaxWidth(),
                                 padding = 12.dp,

@@ -1203,6 +1203,23 @@ internal object DeviceReaders {
 }
 
 /**
+ * The always-cheap half of a device snapshot.
+ *
+ * Battery, storage and RAM are single system calls; packages, MediaStore and
+ * the cache walk are not. [readDeviceFacts] can take many seconds on a
+ * low-end phone, so the surfaces that only need these three readings publish
+ * them straight away instead of waiting for the heavy read to finish. Every
+ * value here is a real system reading - nothing is estimated or invented.
+ */
+fun readQuickDeviceFacts(context: Context): DeviceFacts = DeviceFacts(
+    battery = readBattery(context),
+    storage = readStorage(context),
+    ram = readRam(context),
+    measured = true,
+    computedAt = System.currentTimeMillis(),
+)
+
+/**
  * Reads device facts, optionally without touching MediaStore at all.
  *
  * When [includeMedia] is false the media stage is skipped rather than queried and
@@ -1324,6 +1341,15 @@ fun rememberDeviceFacts(refreshKey: Int = 0): DeviceFacts {
             facts = cached
             return@LaunchedEffect
         }
+        // The cheap readings come first. The full snapshot also walks every
+        // installed package, the MediaStore index and the app cache, which on
+        // a low-end phone takes many seconds - and until it finished, every
+        // surface sat on "unavailable" instead of showing the numbers the
+        // system already gave us. Battery, storage and RAM are single system
+        // calls, so they are published immediately and the heavy read refines
+        // the same snapshot right after.
+        val quick = withContext(Dispatchers.IO) { readQuickDeviceFacts(context.applicationContext) }
+        facts = quick
         val loaded = withContext(Dispatchers.IO) { readDeviceFacts(context.applicationContext, withSizes = false) }
         DeviceFactsCache.publish(loaded)
         facts = loaded

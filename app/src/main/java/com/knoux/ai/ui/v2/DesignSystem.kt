@@ -812,8 +812,22 @@ fun V2TopBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (mode == V2TopMode.HOME) {
+                    // Recovered donor header: the notification bell is the
+                    // outermost control on the LEFT, the profile circle sits
+                    // right next to it. The bell carries the donor's alert dot.
+                    Box {
+                        RefCircleButton(Icons.Rounded.NotificationsNone, "التنبيهات", onNotifications)
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 2.dp, y = 3.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFF4D6D))
+                                .border(1.dp, Color(0xFF0B0722), CircleShape)
+                        )
+                    }
                     RefCircleButton(Icons.Rounded.Person, "الحساب", onProfile)
-                    RefCircleButton(Icons.Rounded.NotificationsNone, "التنبيهات", onNotifications)
                 } else {
                     RefCircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "رجوع", onBack)
                 }
@@ -830,7 +844,21 @@ fun V2TopBar(
                 onPro = onPro,
             )
 
-            if (showMenu) {
+            if (mode == V2TopMode.HOME) {
+                // Recovered donor header: circular menu + the gold crown
+                // hexagon on the RIGHT edge.
+                Row(
+                    Modifier.align(Alignment.CenterEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RefCircleButton(
+                        Icons.Rounded.Menu,
+                        "القائمة",
+                        { onMenu?.invoke() ?: navigate("settings") },
+                    )
+                    CrownHexButton(onClick = onPro)
+                }
+            } else if (showMenu) {
                 Box(Modifier.align(Alignment.CenterEnd)) {
                     RefMenuButton(label = "القائمة", onClick = { onMenu?.invoke() ?: navigate("settings") })
                 }

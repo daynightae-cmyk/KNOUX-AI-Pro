@@ -156,7 +156,7 @@ internal fun V2DuplicatesWorkspace(
                     state.error != null -> state.error
                     else -> if (!mediaAllowed) "اضغط للسماح بالوسائط" else "اضغط الزر الدائري لبدء الفحص"
                 },
-                scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.duplicates, sceneModifier) },
+                scene = { modifier -> Box(modifier) },
                 ribbonSlots = listOf(
                     HeroRibbonSlot(
                         Icons.Rounded.FolderCopy,

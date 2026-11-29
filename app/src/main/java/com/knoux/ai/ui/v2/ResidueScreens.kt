@@ -153,7 +153,7 @@ fun V2ResidueSourcesScreen(onBack: () -> Unit, onPro: () -> Unit) {
         status = if (loaded) "مصادر مقروءة" else "جاهز للفحص",
         statusColor = if (loaded) V2Green else V2Violet,
         metric = if (loaded) "${formatBytes(state.facts.cleanFiles.residueBytes)} في ${formatCount(state.facts.cleanFiles.residueFiles)} ملف" else "—",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.residue, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         action = {
             KnouxRunOrbBlock(
                 progress = if (loaded) 1f else 0f,
@@ -297,7 +297,7 @@ fun V2ResidueScanScreen(onBack: () -> Unit, onPro: () -> Unit) {
             loaded -> "${formatCount(state.facts.cleanFiles.residueFiles)} ملف · ${formatBytes(state.facts.cleanFiles.residueBytes)}"
             else -> "اضغط الزر الدائري لبدء الفحص"
         },
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.residue, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         action = {
             KnouxRunOrbBlock(
                 progress = when {

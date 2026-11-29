@@ -797,6 +797,13 @@ internal fun rememberToolsRefConfig(facts: DeviceFacts): HubRefConfig {
             HubRefCard("مدير الإشعارات", "notification-manager", R.drawable.knoux_svc_duplicates, V2Amber, ready("إدارة")),
             HubRefCard("مركز التقارير", "reports", R.drawable.knoux_sec10_cta, V2Violet, ready("تقرير")),
             HubRefCard("إعدادات KNOUX", "settings", R.drawable.knoux_sec1g_plan, RefGold, ready("فتح"), gold = true),
+            // Row 4 — the four owner-requested extra capabilities. They moved
+            // here when Home returned to the recovered 2×5 donor grid; every
+            // one of them stays reachable through the real navigation.
+            HubRefCard("استوديو المطور", "developer-studio", R.drawable.knoux_refcard_developer, V2Cyan, ready("فتح")),
+            HubRefCard("البريد والسحابة", "cloud-cleaner", R.drawable.knoux_refcard_cloud, V2Violet, ready("فتح")),
+            HubRefCard("مركز Google", "google-storage", R.drawable.knoux_google_g, V2Green, ready("فتح")),
+            HubRefCard("مركز Microsoft", "microsoft-storage", R.drawable.knoux_microsoft_mark, V2Blue, ready("فتح")),
         ),
         ctaLabel = "فتح مدير التطبيقات الآن",
         ctaRoute = "appmanager",

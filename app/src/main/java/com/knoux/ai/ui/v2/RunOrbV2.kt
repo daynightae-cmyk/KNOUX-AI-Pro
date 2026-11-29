@@ -226,6 +226,15 @@ internal fun KnouxRunOrb(
 /* ------------------------------------------------------------------ */
 
 /**
+ * The service action orb size inside the service deck.
+ *
+ * Every service page shows the SAME orb in the SAME place — one circle, one
+ * size, one meaning. That consistency is what makes a service deck feel
+ * designed instead of assembled screen by screen.
+ */
+internal val ServiceActionOrbSize = 124.dp
+
+/**
  * The universal start block: the free-floating K orb plus one status line.
  *
  * Every service screen renders this block so the run affordance is literally
@@ -240,7 +249,7 @@ fun KnouxRunOrbBlock(
     label: String,
     accent: Color = V2Cyan,
     accent2: Color = V2Violet,
-    size: Dp = 148.dp,
+    size: Dp = ServiceActionOrbSize,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -269,14 +278,17 @@ fun KnouxRunOrbBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             if (motion) {
-                Canvas(Modifier.size(size * 1.32f)) {
+                // The ripple shares the orb's own box: it may breathe past the
+                // rim, but it never inflates the layout and pushes the deck
+                // (or the page below it) out of shape.
+                Canvas(Modifier.matchParentSize()) {
                     if (ripple.value > 0f && ripple.value < 1f) {
                         val t = ripple.value
                         drawCircle(
                             color = accent.copy(alpha = (1f - t) * .45f),
-                            radius = size.toPx() * (.42f + t * .34f),
+                            radius = this.size.minDimension / 2f * (.82f + t * .30f),
                             style = Stroke(width = (2.4f * (1f - t) + .6f).dp.toPx()),
                         )
                     }

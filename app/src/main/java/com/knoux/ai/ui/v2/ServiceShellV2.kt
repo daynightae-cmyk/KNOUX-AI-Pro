@@ -98,13 +98,17 @@ import kotlin.math.sin
  * ------------------------------------------------------------------ */
 
 /**
- * Height of the royal service stage. On a 360dp phone it is 288dp — the
- * reference proportion (~45% of the window) — capped at 312dp on wide
- * phones. Landscape / very short windows use a compact lane so the results
- * list still has usable room.
+ * Height of the royal service stage — compact by design.
+ *
+ * The deck contains ONLY: identity line → K orb → title → tagline → ribbon.
+ * No empty "stage" in the middle. The real work scrolls below.
+ * On a 360dp phone this is ~220dp, leaving ~60% of screen for content.
  */
-internal fun serviceHeaderHeight(maxWidth: Dp, compact: Boolean): Dp =
-    if (compact) 140.dp else (maxWidth * .80f).coerceIn(264.dp, 312.dp)
+internal fun serviceHeaderHeight(maxWidth: Dp, compact: Boolean, hasAction: Boolean = false): Dp = when {
+    compact -> if (hasAction) 170.dp else 130.dp
+    hasAction -> (maxWidth * .62f).coerceIn(200.dp, 230.dp)
+    else -> (maxWidth * .55f).coerceIn(180.dp, 210.dp)
+}
 
 /**
  * The stag floats behind the instrument at stage scale, with a width cap so
@@ -149,10 +153,13 @@ internal fun serviceRibbonLane(compact: Boolean, hasSlots: Boolean): Dp = when {
 }
 
 /**
- * The shared service page — the reference structure. The royal stage is
- * fixed under the app bar; the primary action is pinned directly beneath it
- * (never at the bottom of the screen), so the run/cancel control always sits
- * in the service context next to its live instrument. Results scroll below.
+ * The shared service page — the reference structure.
+ *
+ * The royal stage is fixed under the app bar and owns EXACTLY ONE circle:
+ * the service action orb, pinned at the top of the deck right under the
+ * identity line. Nothing else on the page is a circle — the mascot is a quiet
+ * watermark and the instrument stage is gone. Everything below the deck is
+ * the real work of the service: modules, measured results and history.
  */
 @Composable
 fun FixedServiceScreen(
@@ -166,11 +173,12 @@ fun FixedServiceScreen(
     ribbonSlots: List<HeroRibbonSlot>? = null,
     listState: LazyListState = rememberLazyListState(),
     showIdentityLine: Boolean = true,
+    showStag: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val compact = maxHeight < 560.dp || maxWidth < 340.dp
-        val headerHeight = serviceHeaderHeight(maxWidth, compact)
+        val headerHeight = serviceHeaderHeight(maxWidth, compact, action != null)
         Column(
             Modifier
                 .fillMaxSize()
@@ -189,15 +197,9 @@ fun FixedServiceScreen(
                     .testTag("service_fixed_cover"),
                 scene = scene,
                 showIdentityLine = showIdentityLine,
+                showStag = showStag,
+                action = action,
             )
-            if (action != null) {
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .testTag("service_primary_action"),
-                ) { action() }
-            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -222,10 +224,13 @@ fun FixedServiceScreen(
 }
 
 /**
- * The compact service header used by every service page and by the fixed Deep
- * Scan screen. The stag floats behind the identity block; the service
- * instrument sits in a small glass window; the measured status ribbon is the
- * only fixed strip and it never lies about a running scan.
+ * The service command deck.
+ *
+ * ONE circle, at the top: the service action orb. It is the only round
+ * element with a purpose on the page — the start/cancel control of the
+ * service the user is looking at. The mascot is a quiet watermark (no halo,
+ * no ring), the radar stage is gone, and the measured ribbon stays pinned to
+ * the floor so a live number is never squeezed out of the deck.
  */
 @Composable
 fun ServiceHero(
@@ -238,6 +243,8 @@ fun ServiceHero(
     ribbonSlots: List<HeroRibbonSlot>? = null,
     scene: @Composable (Modifier) -> Unit,
     showIdentityLine: Boolean = true,
+    showStag: Boolean = true,
+    action: (@Composable () -> Unit)? = null,
 ) {
     val motion = rememberMotionEnabled()
     var entered by remember { mutableStateOf(false) }
@@ -261,15 +268,6 @@ fun ServiceHero(
             repeatMode = RepeatMode.Reverse,
         ),
         label = "serviceStagFloat",
-    )
-    val breath by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = if (motion) 1f else 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4300, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "serviceStagBreath",
     )
     val titleSize = (if (compact) compactServiceTitleSize(spec.title.length) else serviceTitleSize(spec.title.length)).sp
     val theme = LocalProTheme.current
@@ -300,56 +298,33 @@ fun ServiceHero(
             .clipToBounds(),
     ) {
         val stagSize = serviceStagSize(maxHeight, maxWidth)
-        // The instrument keeps stage scale but never eats the identity lane
-        // or the ribbon lane: cap it by what the column actually has left.
+        // The measured status ribbon is pinned to the stage floor outside this
+        // column; reserve its lane so the deck content can never push it past
+        // the clip edge and slice its glyphs.
         val ribbonLane = serviceRibbonLane(compact, ribbonSlots != null)
-        val sceneSize = if (compact) 44.dp else minOf(
-            maxHeight * .52f,
-            maxWidth * .50f,
-            maxHeight - 165.dp - (ribbonLane - 40.dp),
-        )
-        val glowScale = 1.04f + breath * .035f
+        // Scene is now only used for no-action screens (e.g., AI) — keep it
+        // modest: a badge-sized instrument, not a full-stage poster.
+        val sceneSize = if (compact) 44.dp else minOf(maxWidth * .45f, 160.dp)
 
-        // The halo travels with the stag, so the mascot reads as one object
-        // instead of a cut-out pasted on the sky.
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 14.dp, y = 4.dp)
-                .size(stagSize * 1.22f)
-                .graphicsLayer {
-                    scaleX = glowScale
-                    scaleY = glowScale
-                    alpha = .66f + breath * .16f
-                }
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            spec.accent2.copy(alpha = .32f),
-                            spec.accent.copy(alpha = .16f),
-                            Color.Transparent,
-                        ),
-                    ),
-                    CircleShape,
-                ),
-        )
-        Image(
-            painter = painterResource(R.drawable.knoux_stag_official),
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 12.dp, y = 6.dp)
-                .size(stagSize)
-                .graphicsLayer {
-                    translationY = float.dp.toPx()
-                    rotationZ = -1.2f + breath * .7f
-                    scaleX = .995f + breath * .012f
-                    scaleY = .995f + breath * .012f
-                    alpha = .84f
-                }
-                .testTag("service_cover_stag"),
-            contentScale = ContentScale.Fit,
-        )
+        // The mascot is a QUIET watermark here: no halo, no orbit ring, no
+        // second instrument. The service owns exactly one circle — its action
+        // orb — and the watermark must never compete with it.
+        if (showStag) {
+            Image(
+                painter = painterResource(R.drawable.knoux_stag_official),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 10.dp, y = (-12).dp)
+                    .size(stagSize * .46f)
+                    .graphicsLayer {
+                        translationY = float.dp.toPx()
+                        alpha = .16f
+                    }
+                    .testTag("service_cover_stag"),
+                contentScale = ContentScale.Fit,
+            )
+        }
 
         // The stage keeps its middle clear for the live instrument: darker at
         // the title lane on top and under the ribbon, open in the centre.
@@ -375,12 +350,13 @@ fun ServiceHero(
                 }
                 .padding(horizontal = if (compact) 12.dp else 16.dp)
                 .padding(
-                    top = if (compact) 8.dp else 12.dp,
+                    top = if (compact) 8.dp else 10.dp,
                     // The ribbon is pinned to the stage floor outside this
-                    // column; reserve its lane so the instrument can never
+                    // column; reserve its lane so the deck content can never
                     // push it past the clip edge and slice its glyphs.
                     bottom = ribbonLane,
                 ),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
         ) {
             // Identity line — order number and the wordmark, PRO badge when earned.
             // Hidden when the screen already has a unified V2TopBar header.
@@ -433,6 +409,51 @@ fun ServiceHero(
                 Spacer(Modifier.height(if (compact) 3.dp else 5.dp))
             }
 
+            // ── THE ONE CIRCLE ──────────────────────────────────────────
+            // The service's single control sits at the TOP of the page:
+            // one circle, owned by the service, that starts it. Nothing
+            // else on this page is round enough to compete with it, so the
+            // eye lands on the action before anything else.
+            if (action != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("service_primary_action"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    action()
+                }
+                Spacer(Modifier.height(if (compact) 2.dp else 5.dp))
+            } else if (compact) {
+                // The compact lane keeps the instrument as a small glass
+                // badge next to the promise — a badge, never a second orb.
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.Black.copy(alpha = .30f))
+                            .border(1.dp, spec.accent.copy(alpha = .52f), RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        scene(Modifier.fillMaxSize().padding(3.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    KText(
+                        spec.tagline,
+                        size = 9.sp,
+                        lineHeight = 11.5.sp,
+                        color = V2Soft.copy(alpha = .94f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
             // The service name is the hero text, with its promise underneath.
             Column(
                 Modifier
@@ -468,54 +489,20 @@ fun ServiceHero(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
-            // The instrument lives at stage scale, centred like the reference
-            // boards: the radar sweeps, the artwork breathes, the stag floats
-            // behind it. In the compact lane it returns to a glass badge.
-            Box(
-                Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (compact) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(Color.Black.copy(alpha = .30f))
-                                .border(1.dp, spec.accent.copy(alpha = .52f), RoundedCornerShape(11.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            scene(Modifier.fillMaxSize().padding(3.dp))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        KText(
-                            spec.tagline,
-                            size = 9.sp,
-                            lineHeight = 11.5.sp,
-                            color = V2Soft.copy(alpha = .94f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Box(
-                        Modifier
-                            .size(sceneSize)
-                            .testTag("service_stage_instrument"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+            // For screens with NO action orb (like AI), show the scene instrument
+            // directly after the title — no empty middle space.
+            if (action == null && !compact) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("service_stage_instrument"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(sceneSize), contentAlignment = Alignment.Center) {
                         scene(Modifier.fillMaxSize())
                     }
                 }
             }
-
-            Spacer(Modifier.weight(1f))
         }
 
         // The measured status ribbon is pinned to the stage floor — it is the

@@ -484,22 +484,45 @@ fun V2AppManagerScreen(
         status = if (facts.computedAt > 0L) "PackageManager" else "جاري القراءة",
         statusColor = if (facts.computedAt > 0L) V2Green else V2Amber,
         metric = "${formatCount(facts.installedCount)} تطبيق",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.appManager, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         ribbonSlots = listOf(
             HeroRibbonSlot(Icons.Rounded.Apps, formatCount(facts.installedCount), "تطبيق مثبت", V2Cyan),
             HeroRibbonSlot(Icons.Rounded.Memory, formatBytes(facts.ownCacheBytes), "كاش KNOUX", V2Pink),
             HeroRibbonSlot(Icons.Rounded.Storage, formatBytes(facts.storage.freeBytes), "مساحة متاحة", V2Green),
         ),
         action = {
+            // THE ONE CIRCLE: re-read the installed packages from the system.
+            KnouxRunOrbBlock(
+                progress = when {
+                    refreshing -> null
+                    facts.computedAt > 0L -> 1f
+                    else -> 0f
+                },
+                running = refreshing,
+                enabled = !refreshing,
+                label = when {
+                    refreshing -> "جارٍ قراءة التطبيقات…"
+                    facts.computedAt > 0L -> "اضغط لإعادة قراءة التطبيقات"
+                    else -> "اضغط لقراءة التطبيقات"
+                },
+                accent = V2Cyan,
+                accent2 = V2Violet,
+                onTap = {
+                    if (!refreshing) {
+                        refreshing = true
+                        bump()
+                    }
+                },
+            )
+        },
+        content = {
+            uninstallMessage?.let { message -> ScopedNotice(message, V2Amber) }
             V2GradientButton(
                 "فتح إعدادات التطبيقات",
                 { openAllAppSettings(context) },
                 icon = Icons.Rounded.Apps,
                 trailingChevron = true,
             )
-        },
-        content = {
-            uninstallMessage?.let { message -> ScopedNotice(message, V2Amber) }
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val labels = listOf(
@@ -891,16 +914,36 @@ fun V2StorageScreen(onBack: () -> Unit, onOpenDetail: () -> Unit, onPro: () -> U
             else -> V2Violet
         },
         metric = if (storage.totalBytes > 0L) "${(storage.usedFraction * 100).toInt()}% مستخدم" else "اضغط الزر الدائري لبدء الخدمة",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.storage, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         ribbonSlots = listOf(
             HeroRibbonSlot(Icons.Rounded.Storage, "${(storage.usedFraction * 100).toInt()}%", "مستخدم", V2Cyan),
             HeroRibbonSlot(Icons.Rounded.Memory, formatBytes(facts.ownCacheBytes), "كاش KNOUX", V2Pink),
             HeroRibbonSlot(Icons.Rounded.Apps, formatCount(facts.installedCount), "تطبيق مثبت", V2Green),
         ),
         action = {
-            V2GradientButton("إعدادات التخزين في Android", { openStorageSettings(context) }, icon = Icons.Rounded.Storage, trailingChevron = true)
+            // THE ONE CIRCLE: run or re-read the storage analysis from here.
+            KnouxRunOrbBlock(
+                progress = when {
+                    storageState.isScanning -> null
+                    storage.totalBytes > 0L -> 1f
+                    else -> 0f
+                },
+                running = storageState.isScanning,
+                enabled = !storageState.isScanning,
+                label = when {
+                    storageState.isScanning -> "جارٍ قراءة التخزين…"
+                    storage.totalBytes > 0L -> "اضغط لإعادة قراءة التخزين"
+                    else -> "اضغط لبدء تحليل التخزين"
+                },
+                accent = V2Violet,
+                accent2 = V2Cyan,
+                onTap = {
+                    if (!storageState.isScanning) storageViewModel.rescan()
+                },
+            )
         },
         content = {
+            V2GradientButton("إعدادات التخزين في Android", { openStorageSettings(context) }, icon = Icons.Rounded.Storage, trailingChevron = true)
             StorageHeroCard(storage, facts.ownCacheBytes)
             StorageCacheActionCard(
                 state = storageState,
@@ -1113,21 +1156,44 @@ fun V2BatteryScreen(onBack: () -> Unit, onOpenDetail: () -> Unit, onPro: () -> U
         status = if (battery.levelPercent != null) "BatteryManager" else "جاري القراءة",
         statusColor = if (battery.levelPercent != null) V2Green else V2Amber,
         metric = battery.levelPercent?.let { "$it% · ${battery.statusLabel}" } ?: "غير متاح",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.battery, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         ribbonSlots = listOf(
             HeroRibbonSlot(Icons.Rounded.BatteryFull, battery.levelPercent?.let { "$it%" } ?: "—", "مستوى الشحن", V2Green),
             HeroRibbonSlot(Icons.Rounded.Memory, formatBytes(facts.ownCacheBytes), "كاش KNOUX", V2Pink),
             HeroRibbonSlot(Icons.Rounded.Apps, formatCount(facts.installedCount), "تطبيق مثبت", V2Cyan),
         ),
         action = {
+            // THE ONE CIRCLE: re-read the battery from the system.
+            KnouxRunOrbBlock(
+                progress = when {
+                    refreshing -> null
+                    facts.computedAt > 0L -> 1f
+                    else -> 0f
+                },
+                running = refreshing,
+                enabled = !refreshing,
+                label = when {
+                    refreshing -> "جارٍ قراءة البطارية…"
+                    facts.computedAt > 0L -> "اضغط لإعادة قراءة البطارية"
+                    else -> "اضغط لبدء قراءة البطارية"
+                },
+                accent = V2Green,
+                accent2 = V2Cyan,
+                onTap = {
+                    if (!refreshing) {
+                        refreshing = true
+                        bump()
+                    }
+                },
+            )
+        },
+        content = {
             V2GhostButton(
                 "إعدادات البطارية",
                 onClick = { openBatterySaverSettings(context) },
                 icon = Icons.Rounded.Settings,
                 height = 47.dp,
             )
-        },
-        content = {
             BatteryHeroCard(battery)
             V2SectionLabel("القراءة الفعلية", trailing = "من النظام")
             V2GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, radius = 20.dp, glow = V2Green, borderAlpha = .30f) {
@@ -1467,13 +1533,28 @@ fun V2AiScreen(onBack: () -> Unit, onOpenDetail: () -> Unit, onPro: () -> Unit) 
         status = if (facts.computedAt > 0L) "قراءة مباشرة" else "جاري القراءة",
         statusColor = if (facts.computedAt > 0L) V2Green else V2Amber,
         metric = "${recommendations.size} توصية",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.ai, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         ribbonSlots = listOf(
             HeroRibbonSlot(Icons.Rounded.AutoAwesome, facts.healthEstimate.toString(), "تقييم الجهاز", V2Violet),
             HeroRibbonSlot(Icons.Rounded.Storage, "${(storage.usedFraction * 100).toInt()}%", "تخزين مستخدم", V2Cyan),
             HeroRibbonSlot(Icons.Rounded.BatteryFull, battery.levelPercent?.let { "$it%" } ?: "—", "بطارية", V2Green),
         ),
-        action = null,
+        action = {
+            // THE ONE CIRCLE: re-read the device and rebuild the advice.
+            KnouxRunOrbBlock(
+                progress = if (facts.computedAt > 0L) 1f else 0f,
+                running = false,
+                enabled = true,
+                label = if (facts.computedAt > 0L) {
+                    "اضغط لإعادة تحليل الجهاز"
+                } else {
+                    "اضغط لبدء تحليل الجهاز"
+                },
+                accent = V2Violet,
+                accent2 = V2Pink,
+                onTap = { bump() },
+            )
+        },
         content = {
             AiScoreCard(
                 score = facts.healthEstimate,
@@ -1910,16 +1991,30 @@ fun V2PrivacyRiskScreen(onBack: () -> Unit, onPro: () -> Unit) {
         status = if (facts.computedAt > 0L) "PackageManager" else "جاري القراءة",
         statusColor = if (facts.computedAt > 0L) V2Green else V2Amber,
         metric = "${facts.privacyGroups.sumOf { it.appCount }} إذن حساس",
-        scene = { sceneModifier -> ServiceArtScene(ServiceSpecs.privacy, sceneModifier) },
+        scene = { modifier -> Box(modifier) },
         ribbonSlots = listOf(
             HeroRibbonSlot(Icons.Rounded.Shield, facts.privacyGroups.sumOf { it.appCount }.toString(), "إذن حساس", V2Pink),
             HeroRibbonSlot(Icons.Rounded.Apps, formatCount(facts.installedCount), "تطبيق مثبت", V2Cyan),
             HeroRibbonSlot(Icons.Rounded.Memory, formatBytes(facts.ownCacheBytes), "كاش KNOUX", V2Violet),
         ),
         action = {
-            V2GradientButton("إعدادات الخصوصية في Android", { openPrivacySettings(context) }, icon = Icons.Rounded.Security, height = 48.dp)
+            // THE ONE CIRCLE: re-read the declared permissions.
+            KnouxRunOrbBlock(
+                progress = if (facts.computedAt > 0L) 1f else 0f,
+                running = false,
+                enabled = true,
+                label = if (facts.computedAt > 0L) {
+                    "اضغط لتحديث قراءة الأذونات"
+                } else {
+                    "اضغط لقراءة الأذونات"
+                },
+                accent = V2Violet,
+                accent2 = V2Pink,
+                onTap = { bump() },
+            )
         },
         content = {
+            V2GradientButton("إعدادات الخصوصية في Android", { openPrivacySettings(context) }, icon = Icons.Rounded.Security, height = 48.dp)
             ScopedNotice("الإذن المعلن أو الممنوح ليس دليلاً على تشغيل الكاميرا أو التسجيل أو التتبع. لا يملك KNOUX سجلاً لاستخدام الحساسات في الخلفية؛ راجع لوحة خصوصية Android.", V2Amber)
             actionError?.let { message -> ScopedNotice(message, V2Amber) }
             if (facts.computedAt == 0L) ScopedNotice("جاري قراءة الأذونات…")

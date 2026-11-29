@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -33,6 +34,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.knoux.ai.auth.KnouxAuthConfig
 import com.knoux.ai.auth.KnouxAuthController
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +92,8 @@ import com.knoux.ai.ui.v2.V2SectionToolScreen
 import com.knoux.ai.ui.v2.V2CleanHubScreen
 import com.knoux.ai.ui.v2.V2CleanToolScreen
 import com.knoux.ai.ui.v2.V2DeepScanScreen
+import com.knoux.ai.ui.v2.DeepScanViewModel
+import com.knoux.ai.ui.v2.isRunning
 import com.knoux.ai.ui.v2.V2DuplicatesScreen
 import com.knoux.ai.ui.v2.V2HomeScreen
 import com.knoux.ai.ui.v2.V2PerformanceReportScreen
@@ -174,6 +178,10 @@ private enum class EntryStage { Splash, Loading, Onboarding, Auth, Shell }
 fun KnouxApp(startRoute: String? = null, startDayMode: Boolean? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // ONE deep-scan engine for the whole app. The Home orb and the Deep Scan
+    // screen observe the same state, so a scan started from Home shows its
+    // real progress (and can be cancelled) on the service screen.
+    val deepScanController: DeepScanViewModel = viewModel()
     val entryDebugRoute = startRoute?.takeIf { it == "onboarding" || it == "auth" || it == "loading" }
     val shellStartRoute = startRoute?.takeUnless { it == "onboarding" || it == "auth" || it == "loading" }
     // Resolve the post-splash destination once, off the main thread, while the
@@ -256,7 +264,13 @@ fun KnouxApp(startRoute: String? = null, startDayMode: Boolean? = null) {
     // destination-driven early cut and no duplicate navigation.
     var signedIn by rememberSaveable { mutableStateOf(false) }
     var accountInfoVisible by remember { mutableStateOf(false) }
-    val nav = rememberNavController()
+    // A debug inspection route starts from a clean navigation stack. The
+    // system restores the back stack of the previous session when the process
+    // comes back, and with it the highlighted bottom tab - so the requested
+    // screen and the tab could disagree. Keying the controller on the debug
+    // route discards that restored stack; a normal launch keeps the session
+    // restore exactly as before.
+    val nav = key(shellStartRoute) { rememberNavController() }
     val backStackEntry by nav.currentBackStackEntryAsState()
     val route = backStackEntry?.destination?.route ?: ROUTE_HOME
     // Home and the ten reference hubs are complete night worlds, including
@@ -399,6 +413,7 @@ fun KnouxApp(startRoute: String? = null, startDayMode: Boolean? = null) {
                         open = open,
                         goBack = goBack,
                         onAccount = { accountInfoVisible = true },
+                        deepScanController = deepScanController,
                         onSignedOut = {
                             entryStage = EntryStage.Auth
                             signedIn = false
@@ -459,8 +474,10 @@ private fun AppNavHost(
     open: (String) -> Unit,
     goBack: () -> Unit,
     onAccount: () -> Unit,
+    deepScanController: DeepScanViewModel,
     onSignedOut: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     NavHost(
         navController = nav,
         startDestination = startRoute ?: ROUTE_HOME,
@@ -477,6 +494,24 @@ private fun AppNavHost(
                 onPro = { open(ROUTE_PRO) },
                 onProfile = onAccount,
                 onNotifications = { open(ROUTE_REPORTS) },
+                deepScanState = deepScanController.state,
+                onDeepScan = {
+                    // The orb is a REAL control: it starts the one deep-scan
+                    // engine when the media read is permitted, and always
+                    // opens the service screen where progress and cancellation
+                    // live. No progress is ever fabricated on Home.
+                    val mediaPermission = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        "android.permission.READ_MEDIA_IMAGES"
+                    } else {
+                        "android.permission.READ_EXTERNAL_STORAGE"
+                    }
+                    val granted = context.checkSelfPermission(mediaPermission) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (granted && !deepScanController.state.isRunning()) {
+                        deepScanController.start(context)
+                    }
+                    open("deepscan")
+                },
             )
         }
 
@@ -536,6 +571,7 @@ private fun AppNavHost(
                 onBack = goBack,
                 onOpenSummary = { open("deep-scan-summary") },
                 onPro = { open(ROUTE_PRO) },
+                controller = deepScanController,
             )
         }
         composable("residue") {
