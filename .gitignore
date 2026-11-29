@@ -27,7 +27,9 @@ captures/
 *.pfx
 *.pem
 *.key
-google-services.json
+# The Firebase console identity is a local secret. Match every variant of the
+# name so a renamed or copied copy can never be swept into a commit.
+google-services.json*
 service-account*.json
 .env
 .env.*
@@ -54,3 +56,8 @@ temp/
 # ===== QA artifacts that may embed device data =====
 qa-evidence/**/*.apk
 qa-evidence/**/logcat*.txt
+
+# ===== Agent / workspace metadata =====
+# Traycer and other coding agents drop their own scratch metadata here.
+# It is machine-local, not part of the product, and must never be committed.
+.traycer/

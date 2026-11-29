@@ -38,6 +38,22 @@
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.KnouxAI">
 
+        <!-- Firebase is opt-in, and this is what makes it opt-in.
+             FirebaseInitProvider creates FirebaseApp as soon as the process
+             starts, and an initialised FirebaseApp starts Analytics
+             collection. That would silently contradict the store listing's
+             "no Analytics, no Crashlytics by default" promise and the app's
+             own zero-tracking stance. Removing the provider keeps Firebase
+             inert until the app initialises it itself, which is exactly what
+             the Developer Settings switch is meant to do.
+             A checkout without google-services.json has no such provider at
+             all, and removing a provider that is not there is a no-op. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider"
+            android:exported="false"
+            tools:node="remove" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

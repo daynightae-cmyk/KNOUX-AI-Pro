@@ -6,6 +6,23 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Google Services and Crashlytics are optional and configuration-driven.
+//
+// `app/google-services.json` carries the Firebase console identity of the
+// owner's project. It is a local secret (ignored by name), so a clean
+// checkout — CI included — has no reason to own it. Applying the plugin
+// unconditionally makes `:app:processDebugGoogleServices` fail with
+// "File google-services.json is missing" on every such checkout.
+//
+// Apply both plugins only when the configuration file is actually there.
+// The owner keeps the full Firebase behaviour locally; CI keeps building the
+// exact same sources without a console identity.
+val googleServicesFile = file("google-services.json")
+if (googleServicesFile.exists()) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
+
 // OAuth client IDs are public identifiers, never secrets. Supply the real
 // values at build time (gradle.properties / -P) so no placeholder is shipped.
 // GOOGLE_ANDROID_CLIENT_ID is the installed-app client used for the
@@ -49,7 +66,8 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // The build that updates the launcher app the owner actually opens
@@ -100,6 +118,10 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
+    // Firebase Crashlytics — optional, enabled in Developer Settings
+    implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
+    implementation("com.google.firebase:firebase-crashlytics-ktx")
+    implementation("com.google.firebase:firebase-analytics-ktx")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     // Real org.json on the JVM test classpath: android.jar's stubbed JSONObject
