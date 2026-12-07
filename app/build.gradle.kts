@@ -6,22 +6,29 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Google Services and Crashlytics are optional and configuration-driven.
+// No Firebase, no Google Analytics, no Crashlytics, no ad or attribution SDK.
 //
-// `app/google-services.json` carries the Firebase console identity of the
-// owner's project. It is a local secret (ignored by name), so a clean
-// checkout — CI included — has no reason to own it. Applying the plugin
-// unconditionally makes `:app:processDebugGoogleServices` fail with
-// "File google-services.json is missing" on every such checkout.
+// This app ships none of them and contains no code that initialises any of
+// them, so the Google Services and Crashlytics Gradle plugins are not applied
+// either. That is deliberate, not an omission waiting to be "completed":
 //
-// Apply both plugins only when the configuration file is actually there.
-// The owner keeps the full Firebase behaviour locally; CI keeps building the
-// exact same sources without a console identity.
-val googleServicesFile = file("google-services.json")
-if (googleServicesFile.exists()) {
-    apply(plugin = "com.google.gms.google-services")
-    apply(plugin = "com.google.firebase.crashlytics")
-}
+// * firebase-analytics pulls play-services-measurement-api, which injects
+//   com.google.android.gms.permission.AD_ID and the ACCESS_ADSERVICES_*
+//   permissions into the merged manifest. A declared AD_ID makes Play Console
+//   require an advertising-ID declaration and a "Device or other IDs" entry in
+//   Data safety, which would contradict the privacy policy's "no tracking".
+// * firebase-crashlytics needs a FirebaseApp before it can report anything. The
+//   app never creates one, so the dependency only added inert SDK classes,
+//   a Crashlytics build ID and a large chunk of APK weight.
+//
+// `app/google-services.json` is therefore unused and stays untracked (.gitignore
+// matches every variant of the name). Do not re-apply either plugin to make a
+// build "feel complete": a clean checkout, CI included, must build with neither.
+//
+// If crash reporting is ever wanted here, add it as an explicit, disclosed
+// decision — a provider that does not inject an advertising ID, a Data safety
+// update, a consent gate and a sentence in the privacy policy all in the same
+// change — not by re-adding a `google-services.json` shortcut at build time.
 
 // OAuth client IDs are public identifiers, never secrets. Supply the real
 // values at build time (gradle.properties / -P) so no placeholder is shipped.
@@ -118,10 +125,10 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
-    // Firebase Crashlytics — optional, enabled in Developer Settings
-    implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
-    implementation("com.google.firebase:firebase-crashlytics-ktx")
-    implementation("com.google.firebase:firebase-analytics-ktx")
+    // No Firebase / Crashlytics / Play Services Measurement dependency here.
+    // Nothing in `app/src` references one, and firebase-analytics alone injects
+    // the advertising-ID permission into the merged manifest. See the note at
+    // the top of this file before adding any back.
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     // Real org.json on the JVM test classpath: android.jar's stubbed JSONObject

@@ -40,7 +40,7 @@ fun AgentRole.displayName(): String = when (this) {
     AgentRole.AndroidNativeDeveloper -> "مطور أندرويد أصلي"
     AgentRole.FrontendEngineer -> "مطور واجهة أمامية"
     AgentRole.BackendEngineer -> "مطور خلفي"
-    AgentRole.UiUxEngineer -> "م허س تجربة المستخدم والواجهة"
+    AgentRole.UiUxEngineer -> "مهندس تجربة المستخدم والواجهة"
     AgentRole.Debugger -> "مُصلح أخطاء"
     AgentRole.QaEngineer -> "مُختبر جودة"
     AgentRole.SecurityReviewer -> "مراجع أمان"

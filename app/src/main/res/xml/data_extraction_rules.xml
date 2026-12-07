@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12 (API 31) and higher reads this file instead of fullBackupContent,
+  for cloud backup and device-to-device transfer. filtered_backup.xml still
+  governs API 30 and lower, so the same domains are excluded in both places.
+
+  The domains are excluded whole on purpose. Naming each Room database and each
+  preference file would break the next time one is added or renamed, and this
+  is a privacy promise, not an inventory of what happens to exist today:
+    database / device_database      the Room audit journal
+    sharedpref / device_sharedpref  encrypted session token and API-key vault only
+    file / device_file              app-private files
+    root / device_root              everything else in the data dir
+    external                        app-external files
+
+  Android keeps two parallel storage areas (credential-protected and
+  device-protected), with distinct domain names for each. Excluding only the
+  credential-protected spelling would leave a device-protected copy eligible,
+  so both spellings appear. `path="."` applies to the domain recursively.
+
+  Cross-platform transfer is not configured here. Declaring it would require a
+  <cross-platform-transfer platform="ios"> section carrying an iOS counterpart's
+  bundleId and teamId, and this app has no iOS counterpart to name, so no such
+  section is invented. Android documents that a backup mode with no rules of its
+  own is fully enabled (minus no-backup and cache), so this build makes no
+  cross-platform claim: the promise in the privacy policy is scoped to cloud
+  backup and device-to-device transfer, the two modes excluded below and in
+  filtered_backup.xml. If an iOS counterpart ever ships, add its identifiers here
+  together with the same domain excludes, and widen the policy wording then.
+
+  Keep in sync with the Backup paragraph of the privacy policy.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="root" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_root" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="root" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_root" path="." />
+    </device-transfer>
+</data-extraction-rules>

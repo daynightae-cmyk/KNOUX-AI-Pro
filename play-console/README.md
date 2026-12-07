@@ -49,6 +49,19 @@ and never enter the repository:
   alias and the certificate fingerprints — so a reviewer can verify which key
   signed a build without any secret leaving the machine.
 
-`assembleRelease` intentionally uses the debug signing config so that CI can
-always build the release variant. Signing with the upload key is a separate,
-manual owner step.
+`assembleRelease` in this checkout has **no** signing config attached, so it
+produces `app-release-unsigned.apk` and CI can always build the release variant
+without any secret. The artefact is therefore *unsigned, not debug-signed*:
+signing with the upload key is a separate, manual owner step, and the key in
+this folder is never used by Gradle.
+
+Signing the staged APK by hand:
+
+```
+apksigner sign --ks knoux-release.jks --ks-key-alias knoux-release \
+  --out KNOUX-AI-1.0.0-release.apk app-release-unsigned.apk
+```
+
+`apksigner` asks for the keystore and key passwords interactively (or reads
+them from `--ks-pass`/`--key-pass`), so nothing needs to be pasted here, and
+`keystore.properties` stays the only place they are written down.

@@ -41,11 +41,13 @@
   },
   "features": [
     "Real system readings only — no mock data",
-    "12 services: Deep Scan, Smart Clean, Duplicates, Residue, Privacy, Storage, Battery, AI, App Manager, Reports, Google Center, Microsoft Center",
+    "15 services on the home deck: Duplicates, Residue, Privacy, App Manager, Battery, Smart Clean, Storage, Deep Scan, Reports, AI, Google Storage, Microsoft Storage, Cloud Cleaner, Backup & Restore, Developer Studio",
     "Verified deletion via MediaStore.createDeleteRequest + post-delete verification",
-    "Zero tracking — no Analytics, no Crashlytics by default",
-    "Local encrypted database (SQLCipher + Android Keystore)",
-    "Offline-first — no network permission required",
+    "No ads and no tracking — the app contains no analytics, crash-reporting or advertising calls and sends no telemetry",
+    "Offline by default — scanning, inventorying and cleaning run on-device; core scanning and cleaning never use the network",
+    "Optional account sign-in and cloud connectors (Google Drive, Gmail, Outlook) are off until you enable them",
+    "Optional bring-your-own-key AI providers (OpenAI, OpenRouter, Gemini, NVIDIA, local Ollama) are off until you add a key",
+    "Account session token encrypted with Android Keystore (AES-GCM); the app database is protected by the Android app sandbox, not additionally encrypted",
     "Arabic & English UI with RTL support",
     "Professional night design with single action orb"
   ],
@@ -57,27 +59,60 @@
       "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
     ],
     "optional": [
-      "android.permission.PACKAGE_USAGE_STATS",
-      "android.permission.READ_APP_OP_STATS",
-      "android.permission.BIND_DEVICE_ADMIN"
+      "android.permission.PACKAGE_USAGE_STATS"
+    ],
+    "network": [
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_NETWORK_STATE"
+    ],
+    "other": [
+      "android.permission.USE_BIOMETRIC",
+      "android.permission.REQUEST_DELETE_PACKAGES"
     ],
     "notRequested": [
-      "android.permission.INTERNET",
       "android.permission.ACCESS_FINE_LOCATION",
       "android.permission.ACCESS_COARSE_LOCATION",
       "android.permission.RECORD_AUDIO",
       "android.permission.CAMERA",
       "android.permission.CALL_PHONE",
       "android.permission.READ_CONTACTS",
-      "android.permission.READ_SMS"
+      "android.permission.READ_SMS",
+      "com.google.android.gms.permission.AD_ID",
+      "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
+      "android.permission.ACCESS_ADSERVICES_AD_ID",
+      "android.permission.ACCESS_ADSERVICES_TOPICS",
+      "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
     ]
   },
-  "targetSdk": 34,
-  "minSdk": 28,
-  "abi": ["arm64-v8a", "armeabi-v7a"],
+  "targetSdk": 36,
+  "minSdk": 26,
+  "compileSdk": 36,
+  "abi": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
   "releaseNotes": {
-    "en": "KNOUX AI 1.0 — Initial release. 12 real services with verified system readings. Smart Clean (15 tools), Deep Scan (6 stages), Duplicates, Residue, Privacy, Storage, Battery, AI, App Manager, Reports, Google/Microsoft Centers. Verified deletion via MediaStore. Zero tracking. Local encrypted DB.",
-    "ar": "KNOUX AI 1.0 — الإصدار الأول. 12 خدمة حقيقية بقراءات نظامية موثقة. تنظيف ذكي (15 أداة)، فحص عميق (6 مراحل)، ملفات مكررة، بقايا، خصوصية، تخزين، بطارية، ذكاء اصطناعي، مدير تطبيقات، تقارير، مراكز Google/Microsoft. حذف موثق عبر MediaStore. صفر تتبع. قاعدة بيانات محلية مشفرة."
+    "en": "KNOUX AI 1.0 - honest cleaner and full device analyzer, in Arabic and English. 15 services on the home deck; every reading is measured on your device with official Android APIs, never mocked. Deletions go through Android's own MediaStore dialog and are verified afterwards. Sign-in, cloud connectors and bring-your-own-key AI are optional and off until you enable them. No analytics, no crash-reporting SDK, no advertising-ID permission.",
+    "ar": "KNOUX AI 1.0 - منظف ومحلل جهاز شامل وصادق، بالعربية والإنجليزية. 15 خدمة في الشاشة الرئيسية، وكل قراءة مقاسة على جهازك بواجهات Android الرسمية لا بيانات تجريبية. الحذف عبر حوار MediaStore الرسمي ويُتحقق منه بعده. تسجيل الدخول والموصلات ومفتاح الذكاء الاصطناعي الخاص بك اختيارية ومعطلة حتى تفعّلها. لا تحليلات ولا تقارير أعطال ولا إذن لمعرّف الإعلانات."
+  },
+  "knownBlockers": {
+    "privacyPolicyUrl": {
+      "status": "owner-action-required",
+      "detail": "The two knoux.ai URLs below are kept verbatim but did not resolve at submission time (DNS: no such host). A reachable, publicly hosted policy URL is mandatory before upload.",
+      "urls": [
+        "https://knoux.ai/privacy-ar.html",
+        "https://knoux.ai/privacy-en.html"
+      ]
+    },
+    "accountDeletion": {
+      "status": "not-implemented",
+      "detail": "Sign-in exists (Supabase) but the app exposes no in-app or web account-deletion path. Google Play requires one for apps with account creation; this needs backend work before review."
+    },
+    "uploadSigning": {
+      "status": "owner-action-required",
+      "detail": "No release signingConfig is wired to Gradle, so assembleRelease produces app-release-unsigned.apk. The owner signs with knoux-release.jks (alias knoux-release) outside the build; secrets stay in the gitignored keystore.properties."
+    },
+    "tabletScreenshots": {
+      "status": "missing",
+      "detail": "distribution.deviceTypes declares tablet, but play-console/screenshots/tablet/ is empty; only the 8 approved 720x1600 phone captures exist. Their 1:2.22 ratio also exceeds Play's <=2:1 guidance and is left as an owner decision because the assets are approved and must not be altered."
+    }
   },
   "contentRating": {
     "iarc": "3+",
@@ -91,6 +126,6 @@
   "distribution": {
     "countries": ["SA", "AE", "EG", "JO", "KW", "QA", "BH", "OM", "LB", "MA", "DZ", "TN", "LY", "SD", "YE", "IQ", "SY", "PS", "US", "GB", "DE", "FR", "CA", "AU", "IN", "PK", "BD", "MY", "ID", "PH", "TH", "VN", "CN", "JP", "KR", "BR", "MX", "AR", "CL", "CO", "PE", "ZA", "NG", "KE", "GH"],
     "deviceTypes": ["phone", "tablet"],
-    "androidVersion": "Android 9.0 (API 28) and up"
+    "androidVersion": "Android 8.0 (API 26) and up"
   }
 }

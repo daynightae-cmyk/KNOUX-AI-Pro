@@ -7,9 +7,17 @@
 
 ## 1. Core Principles
 
-**KNOUX AI does not collect, transmit, or store any personal data on external servers.**
+**KNOUX AI does not collect your data, does not send it to KNOUX, and does not store it on any server KNOUX operates.** The app has no backend of its own, no account requirement, and no telemetry endpoint. The only network traffic KNOUX AI can produce is a request you start yourself, listed in full below.
 
-Everything happens on your device. The code reads official Android system interfaces (StatFs, BatteryManager, PackageManager, MediaStore, UsageStats) and shows you the results locally. There is no network component in the core app — no Analytics, no default Crashlytics, no tracking.
+Everything else happens on your device. The code reads official Android system interfaces (StatFs, BatteryManager, PackageManager, MediaStore, UsageStats) and shows you the results locally. Scanning and cleaning perform no network calls. The app contains no Analytics SDK, no advertising SDK, no crash-reporting SDK and no tracking library.
+
+There are exactly three optional features that can use the network. All are off until you turn them on, and each talks only to the service you named:
+
+1. **Account sign-in** (Developer Settings). Credentials are sent to a Supabase project solely to authenticate you; the session token is stored encrypted on the device. This is the only KNOUX-operated endpoint, and it receives only what is needed to sign you in.
+2. **Cloud connectors** (Google Drive, Gmail, Outlook). If you connect an account and start an action, the app calls that provider's official API with the OAuth token you granted, in order to perform the action you asked for.
+3. **Bring-your-own-key AI providers** (Developer Studio). If you configure a provider — OpenAI, OpenRouter, Google Gemini, NVIDIA, or a local Ollama server — the app calls that provider's own model-list endpoint (`/v1/models`, `/v1beta/models`, `/api/tags`) with the key you entered, to show which models are available and to test the connection. That is the entire exchange: **no prompt, no file, no scan result and no image is ever sent to a provider.** The local Ollama option talks to the address you enter (a loopback or LAN address by default), so it can stay entirely on your own network.
+
+None of these features sends analytics, telemetry or scan results anywhere else. No KNOUX server receives your files or your scan history.
 
 ---
 
@@ -32,15 +40,23 @@ Everything happens on your device. The code reads official Android system interf
 
 ## 3. Data Stored by the App (On Your Device Only)
 
-Local **Room** database encrypted with SQLCipher (AES-256, key from Android Keystore):
+Local **Room** database stored in this app's private data directory. These are the tables and what each holds:
 
-- **Scan History** (ScanSessionEntity): timestamp, service, item count, bytes, status
-- **Operation Requests** (OperationRequestEntity): what you asked to delete/clean, consent state
-- **Item Outcomes** (OperationItemOutcomeEntity): per-file — deleted? verified? post-delete check
-- **Battery Samples** (optional): level, temp, voltage, charging — when periodic logging enabled
-- **Permission Log**: permission changes detected by the app
+- **Scan sessions** (`scan_sessions`): timestamp, which service ran, how many items it found, how many bytes, the status, plus the device model and API level the scan ran on. No file names.
+- **Observed items** (`observed_items`): for a scan you ran — the media-store id, display name, size, last-modified time, bucket, and whether the item was flagged as a duplicate. The file itself is never copied.
+- **Operation requests** (`operation_requests`): what you asked to delete or clean, how many items you selected, which ones you protected, your consent state and when it was given, and whether the request is pending, approved or finished.
+- **Item outcomes** (`operation_item_outcomes`): per item — the result, whether the post-delete query still found it, and the measured byte count.
+- **Storage snapshots** (`storage_snapshots`): total/used/free bytes and the media, cache and other breakdowns at a point in time.
+- **Battery samples** (`battery_samples`, optional): level, charging state, temperature, voltage, battery health and technology — written only when periodic logging is on.
+- **Permission events** (`permission_events`): a permission name, granted/denied, and the time the app observed the change.
+- **Feature capabilities** (`feature_capabilities`): which optional capability each service could reach on this device, and the reason it could not.
+- **Scoped grants** (`scoped_grants`): the SAF folder URIs you chose to let the app read, and whether each is still valid.
 
-**No cloud sync.** Data stays on your device until you uninstall the app or clear app data from Android Settings.
+Nothing here is uploaded. There is no file-content store, no photo or video copy, no message body, no contact list, no location history — because the app never reads those things.
+
+The database is protected by Android app sandboxing (it is only readable by the KNOUX AI process, and by root or backup tooling you yourself authorise). It is **not** additionally encrypted with SQLCipher; only the account session token and the AI-provider API keys are encrypted, under an Android Keystore key.
+
+**No cloud sync.** Data stays on your device until you uninstall the app or clear app data from Android Settings. Android's automatic backup is restricted by `android:fullBackupContent` (API 30 and lower) and `android:dataExtractionRules` (API 31 and higher): both exclude the app database and the shared-preferences that hold credentials and settings, for cloud backup and for device-to-device transfer alike. You remain in control of the device-level backup setting.
 
 ---
 
@@ -58,36 +74,46 @@ When you choose to delete files (duplicates, cache, residue):
 
 ---
 
-## 5. Optional Permissions (Not Requested by Default)
+## 5. Permissions and What They Are For
 
-| Permission | Purpose | When Requested |
-|------------|---------|----------------|
-| `PACKAGE_USAGE_STATS` | Detailed per-app battery consumption | When opening Battery screen and choosing "Usage breakdown" |
-| `READ_APP_OP_STATS` | App operations statistics | Same as above |
-| `BIND_DEVICE_ADMIN` | Future admin features (remote lock/wipe) | Only when enabling "Advanced Protection" |
+This is the complete list, as declared in `AndroidManifest.xml`. There is no second list, and no permission is requested at runtime before the screen that needs it.
 
-**You can use 100% of KNOUX features without granting any of these permissions.**
+| Permission | Type | Purpose | When Requested |
+|------------|------|---------|-----------------|
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` | Runtime (Android 13+) | Read photo and video metadata so Duplicates, Storage and Residue can show real files. No file content is uploaded anywhere. | When you open a media-reading screen and choose to scan |
+| `READ_MEDIA_VISUAL_USER_SELECTED` | Runtime (Android 14+) | Lets you grant access to a hand-picked subset of photos instead of the whole library | Alongside the two above |
+| `READ_EXTERNAL_STORAGE` | Runtime tags (Android 12L and lower) | The pre-13 equivalent of the media permissions above. Declared with `maxSdkVersion="32"`, so it is not even installed on newer systems | Same as above, on older Android |
+| `PACKAGE_USAGE_STATS` | AppOps, not a normal grant | Detailed per-app battery and foreground/background usage | Only when you open Battery and choose "Usage breakdown", then follow the switch into Android Settings |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Normal, install-time | The optional account sign-in, the cloud connectors you enable and the AI provider you configure. The core scan and clean paths never open a socket. | Not prompted; used only by those optional features |
+| `USE_BIOMETRIC` | Normal, install-time | Lets a screen ask Android to confirm it is you before revealing a stored secret. The app never sees a fingerprint or face — Android only returns pass/fail. | Only if you turn on that lock |
+| `REQUEST_DELETE_PACKAGES` | Normal, install-time | Lets the app *ask* Android to show the uninstall dialog for an app you selected. The dialog, and the decision, belong to the system. | Only when you tap uninstall |
+
+Deliberately **not** requested, anywhere in the app: location, microphone, camera, contacts, SMS, call log, calendar, body sensors, `READ_APP_OP_STATS`, `BIND_DEVICE_ADMIN`, and `com.google.android.gms.permission.AD_ID` (the advertising ID). If a screen seems to need one of those, it is a bug — not a hidden permission.
+
+**You can use every KNOUX feature without granting the optional Usage Access permission.** The one screen that offers it degrades to its on-device measurement instead of stopping.
 
 ---
 
-## 6. No Network, No Tracking, No Third Parties
+## 6. No Tracking, No Third Parties
 
-- ❌ No Google Analytics / Firebase Analytics
-- ❌ No Crashlytics / Sentry by default (optional in Developer Settings)
-- ❌ No ads, no ad SDKs
+- ❌ No Google Analytics, no Firebase Analytics, no Firebase or Crashlytics SDK is bundled or compiled into the app — the Gradle dependencies and plugins were removed, not merely switched off
+- ❌ No Crashlytics, Sentry, Bugsnag or any other crash reporter
+- ❌ No ads, no ad SDKs, no advertising-ID permission (`AD_ID`) and no `ACCESS_ADSERVICES_*` permissions
 - ❌ No tracking libraries (Adjust, AppsFlyer, Branch, etc.)
 - ❌ No automatic crash reporting
 
-**If you want to send a bug report:** Tap "Send Report" in Developer Settings — a local file is generated for you to share manually.
+The only third parties the app can reach are the ones you name yourself: Google (Drive, Gmail), Microsoft (Outlook) and the AI provider whose key you enter. Each is contacted only on the action you start.
+
+**If you want to send a bug report:** you write it and send it yourself. The app has no in-app feedback form, no crash reporter and no upload channel; Storage Analyzer can write a CSV of your local records to a file you choose to share.
 
 ---
 
 ## 7. Security
 
-- **Database**: SQLCipher (AES-256) — key derived from Android Keystore
-- **Keys**: Android Keystore (Hardware-backed when available)
-- **Network**: Zero network calls in core app
-- **Backup**: `android:allowBackup="false"` for sensitive data
+- **Database**: a local Room database inside the app's private sandbox. It is **not** additionally encrypted with SQLCipher, and this policy will not claim it is; the protection is Android's per-app sandbox plus whatever screen lock and disk encryption your device runs.
+- **Keys**: Android Keystore, hardware-backed where the device offers it. It protects the account session token and the encrypted API-key vault; the Room database itself does not use it.
+- **Network**: no network calls on the scanning and cleaning paths. The optional features in §1 are the whole list.
+- **Backup**: `android:allowBackup="true"`, with every backup domain excluded in `filtered_backup.xml` (API 30 and lower) and `data_extraction_rules.xml` (API 31 and higher), for cloud backup and device transfer alike. The app's database, preferences and credentials are not copied off the device.
 
 ---
 
@@ -96,8 +122,9 @@ When you choose to delete files (duplicates, cache, residue):
 Under applicable laws (GDPR, CCPA, Saudi PDPL):
 
 - **Right of Access**: All your data is visible inside the app — no hidden data
-- **Right to Erasure**: Uninstall the app or clear app data from Android Settings — database wiped completely
-- **Right to Portability**: Export reports (JSON/CSV) from Reports screen
+- **Right to Erasure**: local data is erased by uninstalling the app or clearing app data from Android Settings; the Room database is wiped completely. **If you signed in, an account also exists on the Supabase authentication service, and only the email address and auth metadata you supplied are held there** — the app stores no scans, files or reports on a server, so there is nothing else to erase. Deleting that account currently requires a request to the contact address in §11; the app has no one-tap account-deletion button yet, and that gap is stated here rather than hidden.
+- **Right to Portability**: export what is stored — Storage Analyzer writes a CSV of storage snapshots, scan sessions, operation requests and item outcomes; Reports and Activity Log show the same records on screen
+
 - **Right to Object**: No automated processing, no automated decisions — you approve every operation
 
 ---
@@ -119,7 +146,7 @@ Any changes posted here with updated version number and date. Material changes n
 For inquiries, data requests, or privacy issues:
 
 **Email:** privacy@knoux.ai
-**GitHub:** github.com/knoux/knoux-ai (for technical reports)
+**GitHub:** github.com/daynightae-cmyk/KNOUX-AI-Pro (for technical reports)
 
 ---
 

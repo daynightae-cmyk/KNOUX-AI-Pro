@@ -31,6 +31,7 @@
     <application
         android:allowBackup="true"
         android:fullBackupContent="@xml/filtered_backup"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -38,21 +39,20 @@
         android:hardwareAccelerated="true"
         android:theme="@style/Theme.KnouxAI">
 
-        <!-- Firebase is opt-in, and this is what makes it opt-in.
-             FirebaseInitProvider creates FirebaseApp as soon as the process
-             starts, and an initialised FirebaseApp starts Analytics
-             collection. That would silently contradict the store listing's
-             "no Analytics, no Crashlytics by default" promise and the app's
-             own zero-tracking stance. Removing the provider keeps Firebase
-             inert until the app initialises it itself, which is exactly what
-             the Developer Settings switch is meant to do.
-             A checkout without google-services.json has no such provider at
-             all, and removing a provider that is not there is a no-op. -->
-        <provider
-            android:name="com.google.firebase.provider.FirebaseInitProvider"
-            android:authorities="${applicationId}.firebaseinitprovider"
-            android:exported="false"
-            tools:node="remove" />
+        <!-- allowBackup is deliberately left true rather than flipped to false.
+             On API 31+, android:allowBackup="false" is honoured for cloud backup, but
+             Google documents that device-to-device transfer still happens on some
+             manufacturers' devices, so false hides the data from Drive while the copy
+             itself continues. The mechanism Android documents for both transports is the
+             pair of rule files below, and they are what actually excludes the data:
+               filtered_backup.xml        API 30 and lower (fullBackupContent)
+               data_extraction_rules.xml  API 31 and higher (dataExtractionRules)
+             Both exclude every backup domain in both storage areas, which covers the Room
+             audit journal, the encrypted session and API-key vault, connected-account ids,
+             privacy notes and scan history. Backup is not a feature this app reads or
+             restores from, so excluding all of it costs nothing.
+             Keep both files in sync with the Backup paragraph of the privacy policy. -->
+
 
         <activity
             android:name=".MainActivity"

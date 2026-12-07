@@ -8,98 +8,65 @@ Smart cleaner & full device analyzer — real readings, zero fake numbers.
 
 ## Full Description (4000 chars max)
 
-**KNOUX AI — Your device deserves the truth, not guesswork.**
+**KNOUX AI — your device deserves the truth, not guesswork.**
 
-Most "cleaner" apps show you random numbers and promise phantom space savings. KNOUX AI is different: every number you see is read directly from your device — storage, battery, apps, permissions, media, cache — via official Android APIs (StatFs, BatteryManager, PackageManager, MediaStore, UsageStats).
+Most "cleaner" apps show random numbers and promise phantom space savings. KNOUX AI reads every number straight from your device — storage, battery, apps, permissions, media, cache — through official Android APIs (StatFs, BatteryManager, PackageManager, MediaStore, UsageStats). When a reading is unavailable, the app says so instead of inventing one.
 
 ---
 
-### 🔬 12 Real Services, Zero Fake Promises
+### 🔬 15 Real Services
 
-**🧹 Smart Clean (15 Tools)**
-- Real KNOUX cache read + official MediaStore deletion
-- Size/age filters, candidate preview, confirmation before any deletion
-- Operation log persisted in Room — what was deleted, when, how much freed
+**🧹 Smart Clean** (15 tools) — real KNOUX cache read plus official MediaStore deletion; size and age filters, candidate preview, confirmation before anything is removed. What was deleted, when and how much was freed is logged in Room.
 
-**🔍 Deep Scan (6 Real Stages)**
-- Battery → Storage → Apps → Privacy → Cache → Media
-- Each stage a real system read, cancellable at any moment
-- Session saved in Room with documented result
+**🔍 Deep Scan** (6 stages) — Battery → Storage → Apps → Privacy → Cache → Media. Each stage is a real system read, cancellable at any moment.
 
-**📁 Duplicates**
-- MediaStore byte-for-byte + name-based duplicate scan
-- Grouped results, select/protect, batched deletion via Android system dialog
-- Native file viewer before any decision
+**📁 Duplicates** — MediaStore byte-for-byte (SHA-256) and name matching, grouped, protected items kept, batched deletion through Android's own dialog, native viewer first.
 
-**🗑️ App Residue**
-- Real sources: KNOUX cache, app folders, cache/webview/logs
-- SAF directories for custom paths
-- Post-delete verification — no fake "cleaned" toasts
+**🗑️ App Residue** — KNOUX cache, app folders, cache/webview/logs, SAF directories for custom paths, and post-delete verification instead of a "cleaned" toast.
 
-**🛡️ Privacy**
-- Actual PackageManager permission reads
-- Grouped by type (camera, mic, location, etc.)
-- Declared vs granted app counts — no guessing
+**🛡️ Privacy** — actual PackageManager permission reads, grouped by type, declared versus granted, no guessing.
 
-**💾 Storage Analyzer**
-- StatFs for device + MediaStore for media
-- Largest files, bucket breakdown, KNOUX cache
-- Cache wipe with before/after measurement
+**💾 Storage** — StatFs for the device and MediaStore for media: largest files, bucket breakdown, cache wipe measured before and after, plus a CSV export of snapshots and sessions shared through Android's share sheet.
 
-**🔋 Battery**
-- BatteryManager: level, health, temperature, voltage, charging state
-- Periodic samples logged to Room
-- Usage Access for detailed per-app consumption (optional)
+**🔋 Battery** — BatteryManager level, health, temperature, voltage and charging state, samples in Room, optional Usage Access per app.
 
-**🤖 AI Intelligence**
-- Recommendations built on real readings (cache, storage, battery, permissions)
-- Each recommendation opens the relevant screen or Android settings
-- No automatic application of any change
+**🤖 AI** — recommendations built on your real readings; each opens the relevant screen or Android setting, nothing applied automatically.
 
-**📦 App Manager**
-- Real PackageManager list with sizes (AppStorageSize)
-- System/user filter, sorting, uninstall via system dialog
-- Per-app detail: permissions, cache, usage
+**📦 App Manager** — real PackageManager list with sizes, system/user filter, sorting, uninstall through the system dialog, per-app permissions and cache.
 
-**📊 Reports**
-- Sessions, operations, items, capabilities — live Room queries
-- Export, share, full history per service
+**📊 Reports** — sessions, operations, items and capabilities read live from Room. The weekly trend unlocks after two saved readings, and missing data stays visibly missing.
 
-**☁️ Ecosystem Integrations**
-- Google Center: Google packages, OAuth accounts, Play settings
-- Microsoft Center: Security state, Microsoft packages
-- Mail/Cloud, Backup/Restore, Developer Studio
+**☁️ Google Center** — Google packages, OAuth accounts and Play settings.
+
+**☁️ Microsoft Center** — security state and Microsoft packages.
+
+**☁️ Mail & Cloud** — optional connectors, off until you enable them.
+
+**💾 Backup & Restore** — local backup and restore of your own data.
+
+**🛠️ Developer Studio** — model listing and connection tests for your own AI provider key.
 
 ---
 
 ### ⚡ Why KNOUX AI?
 
 ✅ **Real readings only** — no mock data, no "estimates"
-✅ **Verified deletion** — MediaStore.createDeleteRequest + post-delete verification
-✅ **Zero tracking** — no Analytics, no default Crashlytics, your data stays on device
-✅ **Open-source at heart** — code reads the system, doesn't ship it
-✅ **Professional visuals** — unified night design, single action circle, compact header
+✅ **Verified deletion** — MediaStore.createDeleteRequest, checked afterwards
+✅ **No ads, no analytics** — no Firebase, no Crashlytics, no advertising-ID permission, no Adjust/AppsFlyer/Branch
+✅ **Offline by default** — scanning and cleaning never use the network
 
 ---
 
-### 🔐 Permissions (Functional Only, No Extras)
+### 🔐 Permissions
 
-- `READ_EXTERNAL_STORAGE` / `READ_MEDIA_IMAGES` — media scan for duplicates/large files
-- `PACKAGE_USAGE_STATS` — detailed battery consumption (optional)
-- `READ_APP_OP_STATS` — app usage stats (optional)
-- `BIND_DEVICE_ADMIN` — future advanced features (optional)
+`READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO` — media scan for duplicates, residue and large files. `PACKAGE_USAGE_STATS` — optional battery detail. `INTERNET` / `ACCESS_NETWORK_STATE` — only the optional sign-in, the cloud connectors you enable (Drive, Gmail, Outlook) and the AI key you add.
 
-No network permission, no location, no microphone, no camera.
+No location, microphone, camera, contacts, SMS or advertising ID.
 
 ---
 
-### 🎯 Who Is This For?
+### 🔗 Account Is Optional
 
-- Users who want to know what's actually taking space on their device
-- Developers & power users who need trustworthy system readings
-- Anyone tired of "cleaner" apps lying with fake numbers
-- Privacy-conscious users: your data never leaves your device
+KNOUX AI works fully without one. If you sign in, the Supabase session is stored encrypted on device (AES-GCM, key in Android Keystore). Connectors act only on actions you start; disconnect any time. The AI screen sends nothing by itself: your own key lists that provider's models and tests the connection — no prompt, no file, no scan result.
 
----
-
-**KNOUX AI — Because your device deserves the truth.**
+**No telemetry, and no KNOUX server sees your files.**

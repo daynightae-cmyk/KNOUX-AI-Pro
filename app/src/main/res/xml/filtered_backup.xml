@@ -1,12 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  KNOUX AI keeps its state on the device.
+
+  Everything the app writes is either private to the person using it or a
+  credential: the Room audit journal records which files were scanned, compared
+  and deleted; the shared preferences hold the encrypted account session, the
+  encrypted API-key vault, the list of connected Google/Microsoft accounts,
+  their own privacy notes and the scan history. None of it is useful on another
+  device, and all of it would leave the phone if a domain were left in.
+
+  Each domain Android offers for backup is therefore excluded whole instead of
+  naming preference files one at a time, so that a renamed, newly added or copied
+  prefs file cannot silently reopen the leak; Room's -wal/-shm side files sit
+  inside the same "database" domain as the .db file.
+
+  Both storage areas are named: the credential-protected domain spellings and the
+  device-protected device_* spellings, plus external (app-external files).
+
+  This file covers API 30 and lower. data_extraction_rules.xml covers API 31
+  and higher (cloud backup and device-to-device transfer). Both must stay in
+  sync with the Backup paragraph of the privacy policy.
+-->
 <full-backup-content>
-    <!-- Privacy notes are app-private local reminders; never include them in
-         Android cloud backup even though allowBackup is enabled. -->
-    <exclude domain="sharedpref" path="knoux_privacy_notes_v1" />
-    <!-- Credentials and OAuth tokens are encrypted with an Android Keystore
-         key that is never backed up. Restoring the ciphertext alone would be
-         useless and could leave stale secrets on a new device. -->
-    <exclude domain="sharedpref" path="knoux_developer_vault" />
-    <exclude domain="sharedpref" path="knoux_google_accounts" />
-    <exclude domain="sharedpref" path="knoux_microsoft_accounts" />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="root" path="." />
+    <exclude domain="external" path="." />
+    <exclude domain="device_database" path="." />
+    <exclude domain="device_sharedpref" path="." />
+    <exclude domain="device_file" path="." />
+    <exclude domain="device_root" path="." />
 </full-backup-content>
