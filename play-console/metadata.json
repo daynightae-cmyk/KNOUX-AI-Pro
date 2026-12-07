@@ -108,8 +108,8 @@
       "detail": "App-data erasure is implemented and pinned by AccountErasureContractTest. Deleting the auth.users account itself requires the service_role key server-side and remains an owner action (see play-console/account-deletion.md)."
     },
     "uploadSigning": {
-      "status": "owner-action-required",
-      "detail": "No release signingConfig is wired to Gradle, so assembleRelease produces app-release-unsigned.apk. The owner signs with knoux-release.jks (alias knoux-release) outside the build; secrets stay in the gitignored keystore.properties."
+      "status": "owner-local",
+      "detail": "app/build.gradle.kts now wires an OPTIONAL release signingConfig from the gitignored keystore.properties (storeFile/storepass/alias/keypass). On the owner's machine, where that file exists, assembleRelease produces a signed apk. On a clean checkout / CI the file is absent, so assembleRelease produces app-release-unsigned.apk and CI still verifies the release configuration. knoux-release.jks is never committed."
     },
     "tabletScreenshots": {
       "status": "missing",

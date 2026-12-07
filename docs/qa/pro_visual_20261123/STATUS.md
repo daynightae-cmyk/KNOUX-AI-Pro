@@ -61,3 +61,83 @@ Loading / Permission-required / Measurement-unavailable / Query-failed / No-reco
 - Commit this increment to `master` and push to `origin/master`.
 - Verify `git ls-remote origin refs/heads/master` matches local HEAD.
 - Continue with remaining real-data gaps (remaining secondary screens, cleaning tools routes, deep scan, duplicates, reports, cloud cleaner, developer studio subpages, auth gaps) per the execution order.
+
+---
+
+## 2026-12-07 — M02–M08 correction pass (device: itel S686LN, `com.knoux.ai.debug`)
+
+A new execution pass against a clean checkout. Every step below was built and
+installed on the attached device; commits `037cf0d` and `646ba36` are on
+`origin/master`.
+
+### M02 — dead, fabricated UI removed
+- Deleted the entire unrouted legacy `ui/screens/` package (15 files) that shipped
+  hardcoded readings (`12.6 GB`, `82%`, `5 of 5`, timer-driven "progress") with no
+  preview disclosure. Kept only `WelcomeScreen`, `LoginVisual`, `AuthStag`, which
+  are actually used.
+- Removed the unrouted `NotificationsV2.kt` (50 fabricated notifications) and the
+  fake `V2DuplicateGroupScreen` (hardcoded group/sizes). The `duplicate-group`
+  route keeps rendering the live `V2DuplicatesScreen`.
+- `ui/data/Fixtures.kt` reduced to the shared value types (`PreviewRow`, `Key`,
+  `MiniStat`) that `Rows.kt` needs; the `object Fixtures` sample data is gone.
+
+### M03 — no-op controls wired or de-faked
+- Reports bell → opens the real `notification-manager` route.
+- Settings Pro pill → real `onPro`; residue `else` branch → `res-confirm`.
+- Settings toggles persist through a new `KnouxSettingsStore`
+  (`SharedPreferences`); `SettingNavRow` now draws a chevron only when it has a
+  real destination (language → system app-locale settings; privacy/terms → hosted
+  pages). The always-true "cloud upload block" toggle became an informational row.
+- `duplicate-group`'s `onOpenDetail = {}` is kept **by design** and pinned by
+  `NavigationRegistrationSourceContractTest` (no detail loop).
+
+### M04 — account deletion (Play requirement)
+- `KnouxAuthApi.eraseMyAccount()` calls the SECURITY INVOKER RPC
+  `ka_erase_my_account` under the user's own JWT; new `V2DeleteAccountScreen`
+  (route `delete-account`) shows the real per-table audit receipt then signs out.
+  Deleting the `auth.users` account itself is stated as a server-side step.
+- `play-console/web/delete-account.html` provided to host; `metadata.json`
+  `knownBlockers.accountDeletion` updated.
+- Pinned by `AccountErasureContractTest` (4 tests, pass).
+
+### M05–M08
+- Provider adapters documented as discovery+connection-test only (no inference);
+  the Studio already said so on screen.
+- `resourceConfigurations` replaced with `androidResources.localeFilters`.
+- `database/README.md` states the Room DB is **not** SQLCipher-encrypted; only the
+  session token and API keys are Keystore-encrypted. No migration change (v2).
+- Optional owner-local release `signingConfig` wired from the gitignored
+  `keystore.properties`; CI stays unsigned.
+
+### M09 verification gate (clean build)
+
+`.\gradlew.bat clean :app:kspDebugKotlin :app:compileDebugKotlin :app:compileDebugAndroidTestKotlin :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --no-daemon`
+
+**BUILD SUCCESSFUL** (32m 40s, 114 tasks). 268 unit tests / 25 suites / 0
+failures / 0 errors. Android lintDebug: 0 errors.
+
+- Debug APK `app-debug.apk` SHA-256
+  `B335B5D54978B46872C1A9FC3F7B85258A5AAE39082BBB5056D58163CDABD4CA`
+- Release APK `app-release.apk` SHA-256
+  `5C43F0E0E8819C88BD61170531DB567285E767695F23143DFCAC567405E09304`
+  — signed (APK Signature Scheme v2, 1 signer) because `keystore.properties`
+  exists on the owner's machine; on CI the same task emits an unsigned APK.
+
+### Cross-session reconciliation
+- The two earlier sessions (`حلل`, `حلل2`) produced only commits already present in
+  this `master` (all are ancestors of `HEAD`); nothing had to be transferred from
+  the other device (Samsung SM-A025F). See
+  `qa-evidence/sessions_reconciliation_20261207/README.md`.
+
+### Device verification (itel S686LN)
+- Debug build installed `-r`, cold-launched to every major route; **no crash**
+  attributable to `com.knoux.ai.debug` in logcat. Screenshots in
+  `qa-evidence/device_m4_20261207/`.
+- The five extra sections (Google, Microsoft, Cloud Cleaner, Backup & Restore,
+  Developer Studio) render on device with live content.
+
+### Still honest gaps (not claimed done)
+- Play screenshots are 1:2.22 (>2:1 guidance); tablet captures still missing.
+- Hosted privacy-policy and data-deletion URLs must be published by the owner.
+- Google/Microsoft OAuth client IDs must be supplied at build time for live sign-in.
+
