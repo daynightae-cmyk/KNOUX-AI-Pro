@@ -61,3 +61,7 @@ qa-evidence/**/logcat*.txt
 # Traycer and other coding agents drop their own scratch metadata here.
 # It is machine-local, not part of the product, and must never be committed.
 .traycer/
+
+# Local signed/unsigned artefacts produced by this machine (APKs are already
+# ignored above; this keeps the folder itself out of git status).
+dist/
