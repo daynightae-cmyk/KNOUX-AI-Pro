@@ -219,6 +219,15 @@ class KnouxAuthApi(context: Context, val config: KnouxAuthConfig) {
 
     private companion object {
         const val SETTINGS_CACHE_MS = 5 * 60_000L
+        val ERASURE_KEYS = listOf(
+            "erased_devices",
+            "erased_scan_sessions",
+            "erased_operation_requests",
+            "erased_item_outcomes",
+            "erased_storage_snapshots",
+            "erased_battery_samples",
+            "erased_profile",
+        )
     }
     /**
      * Clears the encrypted local session and asks Supabase to revoke the
@@ -238,6 +247,59 @@ class KnouxAuthApi(context: Context, val config: KnouxAuthConfig) {
             store.clear()
         }
         return revoked
+    }
+
+    /**
+     * Erases the signed-in user's *application data* through the SECURITY
+     * INVOKER RPC `ka_erase_my_account`. RLS still applies, so the call can only
+     * ever erase the caller's own rows; the database returns per-table counts as
+     * an audit receipt.
+     *
+     * This does NOT delete the auth.users row. The Supabase public API exposes no
+     * self-service account delete, and deleting the account itself requires the
+     * service_role key, which must never ship in the app. The owner completes
+     * that server-side step; the UI states this plainly and never claims the
+     * account itself was deleted.
+     */
+    suspend fun eraseMyAccount(): Map<String, Long> {
+        val token = verifiedToken() ?: throw KnouxAuthException("not_authenticated", "Sign-in required")
+        return secureRequest(idempotent = false) {
+            withContext(Dispatchers.IO) {
+                val base = config.supabaseUrl.trimEnd('/')
+                val url = URL("$base/rest/v1/rpc/ka_erase_my_account")
+                require(url.protocol == "https" && url.host == URL(config.supabaseUrl).host) {
+                    "Refusing a non-project erasure endpoint"
+                }
+                val c = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15_000
+                    readTimeout = 20_000
+                    instanceFollowRedirects = false
+                    setRequestProperty("apikey", config.supabasePublishableKey)
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                    doOutput = true
+                }
+                try {
+                    c.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+                    val status = c.responseCode
+                    val stream = if (status in 200..299) c.inputStream else c.errorStream
+                    val payload = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    if (ProductionSecurity.isRetryableStatus(status)) {
+                        throw HttpStatusException(status, "Erasure endpoint transient failure (HTTP $status)")
+                    }
+                    if (status !in 200..299) {
+                        throw KnouxAuthException("erase_failed", "Account data erasure failed (HTTP $status)")
+                    }
+                    val row = runCatching { org.json.JSONArray(payload).getJSONObject(0) }
+                        .recoverCatching { JSONObject(payload) }
+                        .getOrElse { JSONObject() }
+                    ERASURE_KEYS.associateWith { row.optLong(it, 0L) }
+                } finally {
+                    c.disconnect()
+                }
+            }
+        }
     }
 
     /** Experimental Supabase Auth passkey routes; server provides challenge and verifies WebAuthn. */

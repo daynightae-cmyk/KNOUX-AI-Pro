@@ -35,6 +35,14 @@ data class ConnectionTestResult(
  * Every provider adapter implements this interface. No provider is assumed to
  * share a wire protocol with another — each adapter maps its own auth, model
  * discovery, request format, streaming, errors, tool calling, and rate limits.
+ *
+ * Scope of this build: adapters implement **model discovery and connection
+ * testing only**. There is deliberately no chat/completion/inference method, and
+ * no prompt, file or scan result is ever sent to a provider. The capability
+ * flags below (streaming, tool calling, vision, reasoning) describe what the
+ * provider advertises about a *model*, and are shown as metadata chips; they are
+ * not a claim that this app can run generation. The Developer Studio states this
+ * on screen, and the privacy policy matches it.
  */
 interface ProviderAdapter {
     /** Unique provider ID (e.g. "openrouter", "nvidia-nim", "ollama"). */

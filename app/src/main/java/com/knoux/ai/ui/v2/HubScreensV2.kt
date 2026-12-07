@@ -1230,7 +1230,7 @@ fun V2ProScreen(onBack: () -> Unit, onNavigate: (String) -> Unit) {
             )
         }
         Column(Modifier.fillMaxSize()) {
-            V2TopBar(V2TopMode.INTERIOR, onBack = onBack, onPro = { })
+            V2TopBar(V2TopMode.INTERIOR, onBack = onBack, onPro = { onNavigate("pro") })
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

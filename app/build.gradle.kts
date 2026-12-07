@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -56,7 +58,6 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resourceConfigurations += listOf("en", "ar")
 
         buildConfigField("String", "SUPABASE_URL", "\"https://tduofkizwkjtqcbklfah.supabase.co\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"sb_publishable_19JCfWlBOdUng5LHAoMfRg_hlFl7YnC\"")
@@ -64,6 +65,24 @@ android {
         buildConfigField("String", "GOOGLE_ANDROID_CLIENT_ID", "\"$googleAndroidClientId\"")
         buildConfigField("String", "MICROSOFT_CLIENT_ID", "\"$microsoftClientId\"")
         manifestPlaceholders["googleOAuthScheme"] = googleOAuthScheme
+    }
+
+    signingConfigs {
+        // Owner-local upload key. Applied to the release build only when the
+        // gitignored keystore.properties exists; a clean checkout / CI has none,
+        // so assembleRelease there still produces a valid (unsigned) APK.
+        val keystoreProps = rootProject.file("keystore.properties")
+        if (keystoreProps.exists()) {
+            create("release") {
+                val props = Properties().apply {
+                    keystoreProps.inputStream().use { load(it) }
+                }
+                props.getProperty("keystore")?.let { storeFile = rootProject.file(it) }
+                storePassword = props.getProperty("storepass")
+                keyAlias = props.getProperty("alias")
+                keyPassword = props.getProperty("keypass")
+            }
+        }
     }
 
     buildTypes {
@@ -76,6 +95,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Release signing is optional and owner-local: it is wired only when
+            // the gitignored keystore.properties is present. CI (and any clean
+            // checkout without it) keeps building an unsigned but valid APK.
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         // The build that updates the launcher app the owner actually opens
         // (com.knoux.ai, no ".debug" suffix). Debug-signed so it installs in
@@ -96,6 +119,12 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    // Language resource filtering (replaces the deprecated
+    // `resourceConfigurations`): ship only English and Arabic resources, plus
+    // the default. The app supports RTL Arabic and LTR English.
+    androidResources {
+        localeFilters += listOf("en", "ar")
+    }
     packaging {
         resources { excludes += setOf("/META-INF/{AL2.0,LGPL2.1}") }
     }

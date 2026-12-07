@@ -29,6 +29,11 @@ class KnouxAuthController(context:Context, config:KnouxAuthConfig) {
     /** Fast local-only session validity used for the post-splash entry decision. No network. */
     suspend fun localSessionValid():Boolean=api.localSessionValid()
     suspend fun signOut():Boolean=api.signOut()
+    /**
+     * Erases the signed-in user's application data server-side (Supabase RPC).
+     * Does not, and cannot, delete the auth account itself from the client.
+     */
+    suspend fun eraseMyAccount(): Map<String, Long> = api.eraseMyAccount()
     /** True when an encrypted session token is stored on this device. */
     fun hasSession():Boolean=api.hasSession()
     suspend fun listPasskeys():JSONObject=api.listPasskeys()

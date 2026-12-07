@@ -1691,9 +1691,16 @@ private fun AiImpactStat(
  * Settings
  * ------------------------------------------------------------------ */
 
+// Hosted policy pages opened from Settings. The owner must publish these;
+// play-console/metadata.json lists the same URLs.
+private const val KNOUX_PRIVACY_URL = "https://knoux.ai/privacy-ar.html"
+private const val KNOUX_TERMS_URL = "https://knoux.ai/terms-ar.html"
+
 @Composable
 fun V2SettingsScreenV2(
     onBack: () -> Unit,
+    onPro: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
     signedIn: Boolean = false,
     onSignOut: () -> Unit = {},
     signOutBusy: Boolean = false,
@@ -1701,16 +1708,17 @@ fun V2SettingsScreenV2(
 ) {
     val context = LocalContext.current
     val dayMode = KnouxDayState.enabled
-    var notifications by remember { mutableStateOf(true) }
-    var weekly by remember { mutableStateOf(true) }
-    var haptics by remember { mutableStateOf(true) }
-    var localAnalytics by remember { mutableStateOf(false) }
-    var appLock by remember { mutableStateOf(false) }
-    var highQuality by remember { mutableStateOf(true) }
+    // Real, persisted preferences. They survive relaunch instead of resetting.
+    val settings = remember(context) { KnouxSettingsStore(context) }
+    var notifications by remember { mutableStateOf(settings.bool(KnouxSettingsStore.NOTIFICATIONS, true)) }
+    var weekly by remember { mutableStateOf(settings.bool(KnouxSettingsStore.WEEKLY_REPORT, true)) }
+    var haptics by remember { mutableStateOf(settings.bool(KnouxSettingsStore.HAPTICS, true)) }
+    var localAnalytics by remember { mutableStateOf(settings.bool(KnouxSettingsStore.LOCAL_ANALYTICS, false)) }
+    var appLock by remember { mutableStateOf(settings.bool(KnouxSettingsStore.APP_LOCK, false)) }
 
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
         Column(Modifier.fillMaxSize()) {
-            V2TopBar(V2TopMode.INTERIOR, onBack = onBack, onPro = {}, showMenu = false)
+            V2TopBar(V2TopMode.INTERIOR, onBack = onBack, onPro = onPro, showMenu = false)
             LazyColumn(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1779,11 +1787,41 @@ fun V2SettingsScreenV2(
                         }
                     }
                 }
+                if (signedIn) {
+                    item {
+                        V2GlassCard(Modifier.fillMaxWidth(), padding = 11.dp, radius = 18.dp, glow = V2Pink, borderAlpha = .30f) {
+                            SettingNavRow(
+                                Icons.Rounded.Delete,
+                                "حذف الحساب",
+                                "إزالة بيانات الحساب من الخدمة",
+                                V2Pink,
+                                onClick = onDeleteAccount,
+                            )
+                        }
+                    }
+                }
                 item { V2SectionLabel("عام") }
                 item {
                     V2GlassCard(Modifier.fillMaxWidth(), padding = 11.dp, radius = 18.dp, glow = V2Cyan, borderAlpha = .26f) {
                         Column {
-                            SettingNavRow(Icons.Rounded.Language, "اللغة", "العربية", V2Cyan)
+                            SettingNavRow(
+                                Icons.Rounded.Language,
+                                "اللغة",
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "العربية · تغيير" else "العربية",
+                                V2Cyan,
+                                onClick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(android.provider.Settings.ACTION_APP_LOCALE_SETTINGS),
+                                            )
+                                        }
+                                        Unit
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
                             HairLine()
                             SettingToggleRow(
                                 if (dayMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
@@ -1793,9 +1831,9 @@ fun V2SettingsScreenV2(
                                 V2Violet,
                             ) { KnouxDayState.setEnabled(context, it) }
                             HairLine()
-                            SettingNavRow(Icons.Rounded.Palette, "جودة العرض", if (highQuality) "عالية" else "موفرة", V2Pink)
+                            SettingNavRow(Icons.Rounded.Palette, "جودة العرض", "افتراضية", V2Pink)
                             HairLine()
-                            SettingToggleRow(Icons.Rounded.Notifications, "الإشعارات", "تنبيهات الفحص والتقارير", notifications, V2Amber) { notifications = it }
+                            SettingToggleRow(Icons.Rounded.Notifications, "الإشعارات", "تنبيهات الفحص والتقارير", notifications, V2Amber) { notifications = it; settings.setBool(KnouxSettingsStore.NOTIFICATIONS, it) }
                         }
                     }
                 }
@@ -1803,11 +1841,11 @@ fun V2SettingsScreenV2(
                 item {
                     V2GlassCard(Modifier.fillMaxWidth(), padding = 11.dp, radius = 18.dp, glow = V2Green, borderAlpha = .26f) {
                         Column {
-                            SettingToggleRow(Icons.Rounded.Report, "تحليلات محلية", "إحصاءات على الجهاز فقط", localAnalytics, V2Green) { localAnalytics = it }
+                            SettingToggleRow(Icons.Rounded.Report, "تحليلات محلية", "إحصاءات على الجهاز فقط", localAnalytics, V2Green) { localAnalytics = it; settings.setBool(KnouxSettingsStore.LOCAL_ANALYTICS, it) }
                             HairLine()
-                            SettingToggleRow(Icons.Rounded.Lock, "قفل التطبيق", "بصمة قبل فتح الأدوات الحساسة", appLock, V2Cyan) { appLock = it }
+                            SettingToggleRow(Icons.Rounded.Lock, "قفل التطبيق", "تفضيل محلي يُحفظ على الجهاز", appLock, V2Cyan) { appLock = it; settings.setBool(KnouxSettingsStore.APP_LOCK, it) }
                             HairLine()
-                            SettingToggleRow(Icons.Rounded.CloudOff, "منع الرفع السحابي", "لا تُرسل أي بيانات خارج الجهاز", true, V2Violet) { }
+                            SettingNavRow(Icons.Rounded.CloudOff, "منع الرفع السحابي", "مضمون · لا تُرسل بيانات خارج الجهاز", V2Violet)
                         }
                     }
                 }
@@ -1815,9 +1853,9 @@ fun V2SettingsScreenV2(
                 item {
                     V2GlassCard(Modifier.fillMaxWidth(), padding = 11.dp, radius = 18.dp, glow = V2Pink, borderAlpha = .26f) {
                         Column {
-                            SettingToggleRow(Icons.Rounded.Timeline, "التقرير الأسبوعي", "ملخص كل يوم أحد", weekly, V2Pink) { weekly = it }
+                            SettingToggleRow(Icons.Rounded.Timeline, "التقرير الأسبوعي", "ملخص كل يوم أحد", weekly, V2Pink) { weekly = it; settings.setBool(KnouxSettingsStore.WEEKLY_REPORT, it) }
                             HairLine()
-                            SettingToggleRow(Icons.Rounded.Settings, "الاهتزاز", "ردود فعل لمسية خفيفة", haptics, V2Amber) { haptics = it }
+                            SettingToggleRow(Icons.Rounded.Settings, "الاهتزاز", "ردود فعل لمسية خفيفة", haptics, V2Amber) { haptics = it; settings.setBool(KnouxSettingsStore.HAPTICS, it) }
                             HairLine()
                             SettingNavRow(Icons.Rounded.Backup, "نسخة احتياطية للإعدادات", "غير مفعلة", V2Muted)
                         }
@@ -1844,30 +1882,67 @@ fun V2SettingsScreenV2(
                             HairLine()
                             InfoLine("البناء", "معاينة تصميم V2", Color.White)
                             HairLine()
-                            SettingNavRow(Icons.Rounded.Description, "سياسة الخصوصية", "محلية بالكامل", V2Cyan)
+                            SettingNavRow(
+                                Icons.Rounded.Description,
+                                "سياسة الخصوصية",
+                                "تُفتح في المتصفح",
+                                V2Cyan,
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KNOUX_PRIVACY_URL)))
+                                    }
+                                    Unit
+                                },
+                            )
                             HairLine()
-                            SettingNavRow(Icons.Rounded.Info, "شروط الاستخدام", "عرض", V2Muted)
+                            SettingNavRow(
+                                Icons.Rounded.Info,
+                                "شروط الاستخدام",
+                                "تُفتح في المتصفح",
+                                V2Muted,
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KNOUX_TERMS_URL)))
+                                    }
+                                    Unit
+                                },
+                            )
                         }
                     }
                     if (showDevPanel) {
                         DeveloperPanel(onDismiss = { showDevPanel = false })
                     }
                 }
-                item { PreviewNote("هذه الإعدادات واجهة معاينة؛ لا تغيّر سلوك النظام فعليًا بعد.") }
+                item { PreviewNote("تُحفظ تفضيلاتك على جهازك. بعض الصفوف تفضيل محلي فقط ولا تغيّر سلوك النظام بعد.") }
             }
         }
     }
 }
 
 @Composable
-private fun SettingNavRow(icon: ImageVector, title: String, value: String, accent: Color) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SettingNavRow(
+    icon: ImageVector,
+    title: String,
+    value: String,
+    accent: Color,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         V2IconTile(icon, accent, size = 30.dp, iconSize = 15.dp)
         Spacer(Modifier.width(9.dp))
         KText(title, size = 9.8.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         KText(value, size = 9.sp, color = V2Muted, maxLines = 1)
-        Spacer(Modifier.width(3.dp))
-        Icon(Icons.Rounded.ChevronLeft, null, tint = V2Soft, modifier = Modifier.size(15.dp))
+        // A chevron promises a destination: draw it only when one exists.
+        if (onClick != null) {
+            Spacer(Modifier.width(3.dp))
+            Icon(Icons.Rounded.ChevronLeft, null, tint = V2Soft, modifier = Modifier.size(15.dp))
+        }
     }
 }
 
@@ -2053,156 +2128,6 @@ private fun PrivacyRiskDetailRow(icon: ImageVector, title: String, subtitle: Str
             }
             SummaryPill(risk, accent)
         }
-    }
-}
-
-/* ------------------------------------------------------------------ *
- * Duplicate group review
- * ------------------------------------------------------------------ */
-
-@Composable
-fun V2DuplicateGroupScreen(onBack: () -> Unit, onPro: () -> Unit) {
-    val selected = remember { mutableStateOf(setOf(1, 2, 3)) }
-    InteriorScaffold(
-        onBack = onBack,
-        onPro = onPro,
-        bottomBar = {
-            V2GradientButton(
-                "حذف ${selected.value.size} نسخ مكررة (9.2 MB)",
-                {},
-                icon = Icons.Rounded.Delete,
-                trailingChevron = true,
-            )
-        },
-    ) {
-        item { PageHeading("مراجعة مجموعة مكررة", "4 نسخ من الصورة نفسها", Icons.Rounded.PhotoLibrary, V2Violet) }
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = {
-                        selected.value = if (selected.value.size >= 3) emptySet() else setOf(1, 2, 3)
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    KText(
-                        if (selected.value.size >= 3) "إلغاء تحديد الكل" else "تحديد الكل",
-                        size = 13.sp,
-                        weight = FontWeight.Bold,
-                        color = V2Cyan,
-                    )
-                }
-            }
-        }
-        item {
-            V2GlassCard(Modifier.fillMaxWidth(), padding = 12.dp, radius = 22.dp, glow = V2Violet, borderAlpha = .48f) {
-                Column {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        repeat(4) { index ->
-                            val checked = selected.value.contains(index)
-                            Box(Modifier.weight(1f).height(104.dp)) {
-                                MiniMountainThumb(
-                                    Modifier.fillMaxSize(),
-                                    if (index == 0) V2Amber else V2Violet,
-                                    showCity = index % 2 == 0,
-                                )
-                                if (index == 0) {
-                                    Box(
-                                        Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(4.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(Color.Black.withAlpha( .55f))
-                                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            CrownGold(size = 11.dp)
-                                            Spacer(Modifier.width(2.dp))
-                                            KText("الأفضل", size = 9.sp, weight = FontWeight.Bold, color = V2GoldText)
-                                        }
-                                    }
-                                }
-                                V2Check(
-                                    checked = checked,
-                                    accent = V2Pink,
-                                    onToggle = {
-                                        selected.value = if (checked) selected.value - index else selected.value + index
-                                    },
-                                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(9.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.PhotoLibrary, null, tint = V2Cyan, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        KText("IMG_2026_0451.jpg · 4.8 MB", size = 9.sp, color = V2Soft)
-                        Spacer(Modifier.weight(1f))
-                        KText("3 محددة", size = 9.sp, weight = FontWeight.Bold, color = V2Pink)
-                    }
-                }
-            }
-        }
-        item { V2SectionLabel("تفاصيل المجموعة") }
-        item {
-            V2GlassCard(Modifier.fillMaxWidth(), padding = 11.dp, radius = 17.dp, glow = V2Cyan, borderAlpha = .24f) {
-                Column {
-                    InfoLine("نوع الملف", "صورة JPEG", Color.White)
-                    HairLine()
-                    InfoLine("الأبعاد", "4000 × 3000", Color.White)
-                    HairLine()
-                    InfoLine("تاريخ الالتقاط", "12 مايو 2026", Color.White)
-                    HairLine()
-                    InfoLine("المجلد", "DCIM/Camera", Color.White)
-                }
-            }
-        }
-        item { V2SectionLabel("النسخ في المجموعة", trailing = "أصل واحد · 3 نسخ") }
-        items(4) { index ->
-            val checked = selected.value.contains(index)
-            V2GlassCard(
-                Modifier.fillMaxWidth().clickable {
-                    selected.value = if (checked) selected.value - index else selected.value + index
-                },
-                padding = 8.dp,
-                radius = 14.dp,
-                glow = if (index == 0) V2Amber else V2Violet,
-                borderAlpha = if (checked) .46f else .18f,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    V2IconTile(
-                        Icons.Rounded.PhotoLibrary,
-                        if (index == 0) V2Amber else V2Violet,
-                        size = 32.dp,
-                        iconSize = 15.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        KText(
-                            if (index == 0) "IMG_2026_0451.jpg" else "IMG_2026_0451 ($index).jpg",
-                            size = 9.sp,
-                            weight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                        KText(
-                            if (index == 0) "النسخة الأصلية · 4.8 MB" else "نسخة مطابقة · 4.4 MB",
-                            size = 9.sp,
-                            color = V2Muted,
-                        )
-                    }
-                    if (index == 0) {
-                        SummaryPill("الأصل", V2Amber)
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    V2Check(checked = checked, accent = V2Pink)
-                }
-            }
-        }
-        item { PreviewNote("اختيار النسخة الأفضل إرشادي فقط؛ راجع الصور قبل الحذف.") }
     }
 }
 

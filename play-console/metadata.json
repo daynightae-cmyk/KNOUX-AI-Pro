@@ -102,8 +102,10 @@
       ]
     },
     "accountDeletion": {
-      "status": "not-implemented",
-      "detail": "Sign-in exists (Supabase) but the app exposes no in-app or web account-deletion path. Google Play requires one for apps with account creation; this needs backend work before review."
+      "status": "client-implemented-server-step-owner",
+      "inApp": "Settings -> حذف الحساب (route 'delete-account'): calls the SECURITY INVOKER RPC ka_erase_my_account under the user's own JWT, shows the real per-table audit receipt the function returns, then signs out locally.",
+      "web": "play-console/web/delete-account.html - the owner must host it at https://knoux.ai/delete-account.html and set it as the Play Console data-deletion URL.",
+      "detail": "App-data erasure is implemented and pinned by AccountErasureContractTest. Deleting the auth.users account itself requires the service_role key server-side and remains an owner action (see play-console/account-deletion.md)."
     },
     "uploadSigning": {
       "status": "owner-action-required",

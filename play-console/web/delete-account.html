@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KNOUX AI — حذف الحساب / Account deletion</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; background:#08060f; color:#ece7fb; font-family:system-ui,"Segoe UI",Tahoma,sans-serif; line-height:1.7; }
+  main { max-width:760px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  h2 { font-size:1.05rem; margin:28px 0 8px; color:#b9a8ff; }
+  a { color:#7fd4ff; }
+  .card { background:#110d1e; border:1px solid #2a2140; border-radius:14px; padding:16px 18px; margin-top:12px; }
+  .en { direction:ltr; text-align:left; }
+  code { background:#1b1530; padding:2px 6px; border-radius:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>حذف حساب KNOUX AI</h1>
+  <p>يوضّح هذا الصفحة كيف تحذف حسابك وبياناتك في تطبيق <strong>KNOUX AI</strong>.</p>
+
+  <h2>الطريقة 1 — من داخل التطبيق (الأسرع)</h2>
+  <div class="card">
+    افتح <strong>الإعدادات ← حذف الحساب</strong>، ثم أكّد. يحذف هذا فورًا كل بياناتك المخزّنة على الخدمة
+    (ملف الحساب، الأجهزة، جلسات الفحص، طلبات العمليات ونتائجها، لقطات التخزين وعينات البطارية)
+    عبر استدعاء محمي بـRLS لا يطال إلا صفوفك أنت، ثم يسجّل خروجك على الجهاز.
+  </div>
+
+  <h2>الطريقة 2 — بالبريد</h2>
+  <div class="card">
+    أرسل من البريد المرتبط بحسابك إلى <a href="mailto:privacy@knoux.ai">privacy@knoux.ai</a> بعنوان
+    «Delete my account». سنحذف حساب الدخول نفسه من خدمة المصادقة خلال مدة معقولة (لا تتجاوز 30 يومًا).
+  </div>
+
+  <h2>حذف حساب الدخول نفسه (auth)</h2>
+  <p>
+    حذف صفوف بياناتك يتم من التطبيق مباشرة. أما حذف <em>حساب الدخول</em> فعملية على جهة الخادم
+    (تتطلب مفتاح الخدمة الذي لا يُشحن داخل التطبيق أبدًا)، وتُنفَّذ عند طلبك عبر البريد أعلاه.
+  </p>
+
+  <hr style="border-color:#2a2140;margin:36px 0">
+
+  <div class="en">
+    <h1>Delete your KNOUX AI account</h1>
+    <h2>Option 1 — In the app (fastest)</h2>
+    <div class="card">
+      Open <strong>Settings → Delete account</strong> and confirm. This immediately erases all of your
+      stored account data on the service (profile, devices, scan sessions, operation requests and
+      outcomes, storage snapshots and battery samples) through an RLS-scoped call that can only touch
+      your own rows, then signs you out on the device.
+    </div>
+    <h2>Option 2 — By email</h2>
+    <div class="card">
+      Email <a href="mailto:privacy@knoux.ai">privacy@knoux.ai</a> from your account address with the
+      subject "Delete my account". We delete the authentication account itself within a reasonable
+      period (no longer than 30 days).
+    </div>
+    <h2>Deleting the authentication account</h2>
+    <p>
+      Your data rows are erased from the app directly. Deleting the authentication <em>account</em> is a
+      server-side step (it needs the service key, which is never shipped inside the app) and is done on
+      request via the email above.
+    </p>
+  </div>
+</main>
+</body>
+</html>

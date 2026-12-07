@@ -114,6 +114,7 @@ import com.knoux.ai.ui.v2.V2ResidueExclusionsScreen
 import com.knoux.ai.ui.v2.V2ResidueConfirmScreen
 import com.knoux.ai.ui.v2.V2ResidueHistoryScreen
 import com.knoux.ai.ui.v2.V2ScanSummaryScreen
+import com.knoux.ai.ui.v2.V2DeleteAccountScreen
 import com.knoux.ai.ui.v2.V2SettingsScreenV2
 import com.knoux.ai.ui.v2.V2SmartCleanScreen
 import com.knoux.ai.ui.v2.V2StorageBreakdownScreen
@@ -169,6 +170,7 @@ private const val ROUTE_TOOLS = "tools"
 private const val ROUTE_REPORTS = "reports"
 private const val ROUTE_PRO = "pro"
 private const val SETTINGS_ROUTE = "settings"
+private const val DELETE_ACCOUNT_ROUTE = "delete-account"
 
 private const val ROUTE_APP_DETAIL = "app-detail"
 
@@ -544,7 +546,9 @@ private fun AppNavHost(
                 onMenu = { open(SETTINGS_ROUTE) },
                 onPro = { open(ROUTE_PRO) },
                 onProfile = onAccount,
-                onNotifications = {},
+                // The bell opens the real notification-manager route; it is no
+                // longer a dead control.
+                onNotifications = { open("notification-manager") },
             )
         }
 
@@ -675,6 +679,8 @@ private fun AppNavHost(
             val authScope = rememberCoroutineScope()
             V2SettingsScreenV2(
                 onBack = goBack,
+                onPro = { open(ROUTE_PRO) },
+                onDeleteAccount = { open(DELETE_ACCOUNT_ROUTE) },
                 signedIn = hasSessionNow,
                 signOutBusy = signOutBusy,
                 accountNotice = accountNotice,
@@ -710,6 +716,26 @@ private fun AppNavHost(
         }
         composable("privacy-risk") {
             V2PrivacyRiskScreen(onBack = goBack, onPro = { open(ROUTE_PRO) })
+        }
+        composable(DELETE_ACCOUNT_ROUTE) {
+            val ctx = LocalContext.current
+            val authConfig = remember {
+                KnouxAuthConfig(
+                    supabaseUrl = BuildConfig.SUPABASE_URL,
+                    supabasePublishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                    googleWebClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID,
+                )
+            }
+            val auth = remember { KnouxAuthController(ctx, authConfig) }
+            V2DeleteAccountScreen(
+                controller = auth,
+                onBack = goBack,
+                onPro = { open(ROUTE_PRO) },
+                onDone = {
+                    nav.popBackStack(ROUTE_HOME, false)
+                    onSignedOut()
+                },
+            )
         }
         composable("duplicate-group") {
             V2DuplicatesScreen(
